@@ -67,17 +67,37 @@ recipient later. Set them in `compose.yaml`, or an `.env` file for anything secr
 | `PHDFORMS_MAX_PDF_BYTES`               | `31457280` (30 MB)                     |                                                  |
 | `PHDFORMS_SMTP_HOST/_PORT/_USER/_PASS` | —                                      | Required when `MAIL_MODE=smtp`                   |
 
-## Still blocked on CMU
+## Sending mail
 
-**Email sending is a placeholder.** `SmtpMailer` in `src/mail.ts` throws
-`"SMTP is not implemented yet"`. Once CMU tells us which relay to use, implement that one class
-(`npm:nodemailer` is the suggested route) — nothing else changes. Until then run with
-`PHDFORMS_MAIL_MODE=dev`. Verify against MailHog before pointing it at production:
+CMU mail is Google Workspace (`andrew.cmu.edu` MX points at Google), so mail goes out through
+Gmail's SMTP. Copy `.env.example` to `.env`, fill in the account and an App Password, set
+`PHDFORMS_MAIL_MODE=smtp`, and that is it.
+
+Three things that will otherwise waste your afternoon:
+
+- **`PHDFORMS_SMTP_PASS` must be a Google App Password**, not the account password — Google stopped
+  accepting those for SMTP. App Passwords need 2-step verification, and a Workspace tenant can
+  disable them; if CMU has, use `PHDFORMS_SMTP_HOST=smtp.andrew.cmu.edu` instead, which takes normal
+  Andrew credentials over STARTTLS and has a far larger size limit.
+- **Gmail rewrites the `From` address** to the authenticated account unless it is a verified "Send
+  mail as" alias. The display _name_ is free, so
+  `PHDFORMS_MAIL_FROM="S3D PhD Forms <someone@andrew.cmu.edu>"` reads correctly. The app warns at
+  startup if the two disagree. `Reply-To` is unrestricted and points at the evaluator, so replies
+  reach a human either way.
+- **A personal account ties the app to one person.** Every evaluation appears to come from them,
+  replies land in their inbox, and it breaks when they rotate the password or leave. A role account
+  is worth requesting when there is time.
+
+To check delivery without sending real mail, run MailHog and watch it arrive at
+<http://localhost:8025>:
 
 ```sh
-docker run -p 1025:1025 -p 8025:8025 mailhog/mailhog
+docker run -d -p 1025:1025 -p 8025:8025 mailhog/mailhog
 PHDFORMS_MAIL_MODE=smtp PHDFORMS_SMTP_HOST=localhost PHDFORMS_SMTP_PORT=1025 deno task start
 ```
+
+(Credentials are only sent over TLS; with no `SMTP_USER` set, plain SMTP to a local test server is
+allowed.)
 
 ## Why there is no name lookup
 

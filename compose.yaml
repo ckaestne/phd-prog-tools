@@ -14,20 +14,24 @@ services:
       PHDFORMS_BASE_URL: https://phd-prog-tools.s3d.cmu.edu
 
       # dev  -> writes .eml files to /data/outbox and sends nothing
-      # smtp -> really sends (needs SMTP_HOST; see README)
+      # smtp -> really sends (needs SMTP_HOST/_USER/_PASS; see README)
       PHDFORMS_MAIL_MODE: dev
-      PHDFORMS_MAIL_FROM: S3D PhD Forms <no-reply@s3d.cmu.edu>
+
+      # The display name is free, but the address must be the account that
+      # authenticates below: Gmail rewrites anything else unless it has been
+      # verified there as a "Send mail as" alias.
+      PHDFORMS_MAIL_FROM: S3D PhD Forms <someone@andrew.cmu.edu>
 
       # Copied on every submission. Fill these in before going live.
       PHDFORMS_ADMINS_WRITING: ""
       PHDFORMS_ADMINS_TA: ""
 
-      # PHDFORMS_SMTP_HOST: ""
-      # PHDFORMS_SMTP_PORT: "587"
-      # PHDFORMS_SMTP_USER: ""
-      # PHDFORMS_SMTP_PASS: ""
+      # CMU mail is Google Workspace. smtp.andrew.cmu.edu works too, and takes
+      # Andrew credentials directly if App Passwords turn out to be blocked.
+      PHDFORMS_SMTP_HOST: smtp.gmail.com
+      PHDFORMS_SMTP_PORT: "587"
 
-    # The SMTP password belongs here rather than above, so it stays out of git.
-    # Create the file or delete these two lines.
-    # env_file:
-    #   - .env
+    # Credentials live here, not above, so they stay out of git. Copy
+    # .env.example to .env and fill it in.
+    env_file:
+      - .env

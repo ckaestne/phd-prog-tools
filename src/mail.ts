@@ -49,24 +49,65 @@ export class DevMailer implements Mailer {
 }
 
 /**
- * Placeholder until CMU tells us which relay to use. Implement here with
- * npm:nodemailer once the host, port and auth are known; nothing else changes.
+ * Sends over SMTP. CMU mail is Google Workspace, so in practice this is
+ * smtp.gmail.com:587 authenticating as a real account — but nothing here is
+ * Gmail-specific, and smtp.andrew.cmu.edu (CMU's own submission server) works
+ * the same way.
+ *
+ * Note that Gmail rewrites the From *address* to the authenticated account
+ * unless it has been verified there as a "Send mail as" alias. The display name
+ * is free, so `PHDFORMS_MAIL_FROM="S3D PhD Forms <someone@andrew.cmu.edu>"`
+ * reads correctly; an unrelated address will simply not survive.
  */
 export class SmtpMailer implements Mailer {
   constructor(private cfg: Config) {}
 
-  send(_msg: Message): Promise<void> {
-    return Promise.reject(
-      new Error(
-        `SMTP is not implemented yet (host ${this.cfg.smtp.host}). ` +
-          `Run with PHDFORMS_MAIL_MODE=dev until the CMU relay is configured.`,
-      ),
-    );
+  async send(msg: Message): Promise<void> {
+    const { default: nodemailer } = await import("nodemailer");
+    const { host, port, user, pass } = this.cfg.smtp;
+    const secure = port === 465;
+
+    const transport = nodemailer.createTransport({
+      host,
+      port,
+      secure,
+      // Never put credentials on the wire in the clear. Without a username
+      // (a local test server such as MailHog) plain SMTP is fine.
+      requireTLS: !!user && !secure,
+      auth: user ? { user, pass } : undefined,
+    });
+
+    try {
+      await transport.sendMail({
+        from: this.cfg.mailFrom,
+        to: msg.to.join(", "),
+        replyTo: msg.replyTo,
+        subject: msg.subject,
+        text: msg.text,
+      });
+    } finally {
+      transport.close();
+    }
   }
 }
 
+function addressOf(from: string): string {
+  return from.match(/<([^>]+)>/)?.[1] ?? from;
+}
+
 export function createMailer(cfg: Config): Mailer {
-  return cfg.mailMode === "smtp" ? new SmtpMailer(cfg) : new DevMailer(cfg.dataDir);
+  if (cfg.mailMode !== "smtp") return new DevMailer(cfg.dataDir);
+
+  // Gmail silently replaces a From address that is not the authenticated
+  // account, which is confusing to debug after the fact — say so up front.
+  if (cfg.smtp.user && addressOf(cfg.mailFrom).toLowerCase() !== cfg.smtp.user.toLowerCase()) {
+    console.warn(
+      `[mail] MAIL_FROM address (${addressOf(cfg.mailFrom)}) is not the SMTP account ` +
+        `(${cfg.smtp.user}). Gmail will rewrite it unless it is a verified "Send mail as" ` +
+        `alias. The display name is free; the address usually is not.`,
+    );
+  }
+  return new SmtpMailer(cfg);
 }
 
 // ------------------------------------------------------------ email body ---

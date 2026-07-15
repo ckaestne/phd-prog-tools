@@ -4,3 +4,6 @@
 # cannot hand the data back to you.
 /data/*
 !/data/.gitkeep
+
+# Holds the SMTP password.
+.env
