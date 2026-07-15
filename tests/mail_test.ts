@@ -2,7 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { renderBody } from "../src/mail.ts";
 import { taForm, writingForm } from "../src/forms.ts";
 
-const base = { baseUrl: "https://phd-prog-tools.s3d.cmu.edu", uploadUrl: null, names: {} };
+const base = { baseUrl: "https://phd-prog-tools.s3d.cmu.edu", uploadUrl: null };
 
 Deno.test("free text is quoted, including every line of a multi-line answer", () => {
   const text = renderBody({
@@ -39,15 +39,10 @@ Deno.test("a rating is followed directly by its own quoted comment", () => {
   assert(!text.includes("Comments:"));
 });
 
-Deno.test("andrewIDs render as an address, with the name when known", () => {
-  const values = { reviewerId: "kaestner", studentId: "jdoe" };
+Deno.test("andrewIDs render as a full address", () => {
   assertStringIncludes(
-    renderBody({ ...base, form: writingForm, values }),
+    renderBody({ ...base, form: writingForm, values: { reviewerId: "kaestner" } }),
     "Your andrewID: kaestner@andrew.cmu.edu",
-  );
-  assertStringIncludes(
-    renderBody({ ...base, form: writingForm, values, names: { kaestner: "Christian Kästner" } }),
-    "Your andrewID: Christian Kästner (kaestner@andrew.cmu.edu)",
   );
 });
 

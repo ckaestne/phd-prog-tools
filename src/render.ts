@@ -51,7 +51,6 @@ export function layout(title: string, body: Raw): string {
 ${body.value}
 </div>
 </section>
-<script src="/static/andrewid.js" defer></script>
 </body>
 </html>`;
 }
@@ -130,7 +129,6 @@ function renderField(field: Field, values: Values, errors: Errors): Raw {
       );
 
     case "andrewid":
-      // data-andrewid wires up the shared lookup script; see static/andrewid.js.
       return fieldShell(
         field,
         html`
@@ -141,14 +139,12 @@ function renderField(field: Field, values: Values, errors: Errors): Raw {
               id="${field.id}"
               name="${field.id}"
               value="${v}"
-              data-andrewid
               autocapitalize="off"
               autocorrect="off"
               spellcheck="false"
               maxlength="9"
               placeholder="e.g. jdoe"
             >
-            <p class="help andrewid-hint" data-hint-for="${field.id}"></p>
           </div>
         `,
         errors,
@@ -333,11 +329,22 @@ export function renderForm(form: FormDef, values: Values, errors: Errors): strin
     `
     : "";
 
+  // Everyone on both forms is identified by andrewID, and the app has no
+  // directory of its own, so point at the one place to look an id or an advisor
+  // up. Stated once, rather than repeated under every andrewID box.
+  const directoryNote = html`
+    <p class="content is-size-7 has-text-grey">
+      Everyone is identified by their andrewID. Look up an andrewID — or who a student's advisors are —
+      in the
+      <a href="https://directory.andrew.cmu.edu" target="_blank" rel="noopener">CMU directory</a>.
+    </p>
+  `;
+
   const body = html`
     <h1 class="title">${form.title}</h1>
     <p class="subtitle is-6">Carnegie Mellon University · S3D PhD Programs</p>
     <div class="content">${form.intro.split("\n").map((l) => l.trim()).join(" ")}</div>
-    ${summary}
+    ${directoryNote} ${summary}
     <form method="post" enctype="multipart/form-data" novalidate>
       ${form.sections.map((s) => renderSection(s, values, errors))} ${audienceNotice(form)}
       <button class="button is-link is-medium" type="submit">Send</button>

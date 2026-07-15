@@ -74,18 +74,13 @@ export function createMailer(cfg: Config): Mailer {
 export interface BodyContext {
   form: FormDef;
   values: Values;
-  /** andrewID -> display name, where known. */
-  names: Record<string, string>;
   uploadUrl: string | null;
   baseUrl: string;
 }
 
 function display(field: { kind: string; id: string }, ctx: BodyContext): string {
   const v = ctx.values[field.id] ?? "";
-  if (field.kind === "andrewid" && v) {
-    const name = ctx.names[v];
-    return name ? `${name} (${v}@andrew.cmu.edu)` : `${v}@andrew.cmu.edu`;
-  }
+  if (field.kind === "andrewid" && v) return `${v}@andrew.cmu.edu`;
   return v;
 }
 

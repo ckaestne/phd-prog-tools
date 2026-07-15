@@ -65,15 +65,9 @@ recipient later. Set them in `compose.yaml`, or an `.env` file for anything secr
 | `PHDFORMS_ADMINS_WRITING`              | _(none)_                               | Comma-separated; copied on writing reviews       |
 | `PHDFORMS_ADMINS_TA`                   | _(none)_                               | Comma-separated; copied on TA evaluations        |
 | `PHDFORMS_MAX_PDF_BYTES`               | `31457280` (30 MB)                     |                                                  |
-| `PHDFORMS_LDAP`                        | `off`                                  | `on` enables andrewID → name lookup              |
-| `PHDFORMS_LDAP_CANARY`                 | _(required when LDAP=on)_              | An andrewID known to exist; see below            |
-| `PHDFORMS_LDAP_URL`                    | `ldap://ldap.cmu.edu:389`              |                                                  |
-| `PHDFORMS_LDAP_BASE`                   | `ou=Person,dc=cmu,dc=edu`              |                                                  |
-| `PHDFORMS_LDAP_ATTR`                   | `cmuAndrewId`                          |                                                  |
-| `PHDFORMS_LDAP_BIND_DN` / `_BIND_PW`   | _(anonymous)_                          | Service account; see below                       |
 | `PHDFORMS_SMTP_HOST/_PORT/_USER/_PASS` | —                                      | Required when `MAIL_MODE=smtp`                   |
 
-## Two things still blocked on CMU
+## Still blocked on CMU
 
 **Email sending is a placeholder.** `SmtpMailer` in `src/mail.ts` throws
 `"SMTP is not implemented yet"`. Once CMU tells us which relay to use, implement that one class
@@ -85,23 +79,20 @@ docker run -p 1025:1025 -p 8025:8025 mailhog/mailhog
 PHDFORMS_MAIL_MODE=smtp PHDFORMS_SMTP_HOST=localhost PHDFORMS_SMTP_PORT=1025 deno task start
 ```
 
-**andrewID name lookup needs a directory account.** The LDAP client is implemented and verified
-working against a directory that returns data, but **CMU's directory gives it nothing anonymously**:
+## Why there is no name lookup
 
-- The host is `ldap.cmu.edu`. (`ldap.andrew.cmu.edu`, which some documentation mentions, does not
-  resolve at all.)
-- An anonymous bind _succeeds_, and `dc=cmu,dc=edu` is readable — but every search under `ou=Person`
-  returns zero entries, including for people who certainly exist. Anonymous is ACL'd out of person
-  data.
-- So it needs `PHDFORMS_LDAP_BIND_DN`/`_BIND_PW` for a service account from Computing Services. It
-  is also worth simply trying it from the CMU VM, where the ACL may be more generous than from off
-  campus.
+The app shows andrewIDs and addresses, never people's names, and both forms link to
+<https://directory.andrew.cmu.edu> — where a submitter looks up an andrewID, or who a student's
+advisors are, anyway.
 
-`PHDFORMS_LDAP_CANARY` exists because of that failure mode: "bind succeeded, zero results" is
-indistinguishable from "no such person", so a lookup with no read access would tell every reviewer
-their own correct andrewID does not exist. At boot the app resolves the canary — an andrewID known
-to exist — and if that comes back empty it **logs a loud warning and disables lookup**, so the form
-shows no names rather than false ones. Turning `PHDFORMS_LDAP=on` is therefore always safe.
+Resolving names automatically was tried and abandoned. CMU's directory is at `ldap.cmu.edu`
+(`ldap.andrew.cmu.edu`, which some documentation mentions, does not resolve at all). An anonymous
+bind _succeeds_ and `dc=cmu,dc=edu` is readable, but every search under `ou=Person` returns zero
+entries — including for people who certainly exist. It would need a directory service account, and
+the failure mode is nasty: "bind succeeded, zero results" is indistinguishable from "no such
+person", so a lookup without read access would confidently tell every reviewer that their own
+correct andrewID does not exist. Not worth it for a cosmetic feature. See git history for the
+implementation if it is ever wanted.
 
 ## Deployment
 

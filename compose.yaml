@@ -22,21 +22,12 @@ services:
       PHDFORMS_ADMINS_WRITING: ""
       PHDFORMS_ADMINS_TA: ""
 
-      # andrewID -> name lookup. Anonymous binds to CMU's directory read nothing,
-      # so this needs a service account; without one the app self-disables lookup
-      # at boot and simply shows no names. LDAP_CANARY is an andrewID known to
-      # exist, used to check lookup really works.
-      PHDFORMS_LDAP: "off"
-      PHDFORMS_LDAP_CANARY: kaestner
-      # PHDFORMS_LDAP_BIND_DN: ""
-      # PHDFORMS_LDAP_BIND_PW: ""
-
       # PHDFORMS_SMTP_HOST: ""
       # PHDFORMS_SMTP_PORT: "587"
       # PHDFORMS_SMTP_USER: ""
       # PHDFORMS_SMTP_PASS: ""
 
-    # Secrets (SMTP and LDAP passwords) belong here rather than above, so they
-    # stay out of git. Create the file or delete these two lines.
+    # The SMTP password belongs here rather than above, so it stays out of git.
+    # Create the file or delete these two lines.
     # env_file:
     #   - .env

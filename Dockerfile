@@ -6,8 +6,7 @@ WORKDIR /app
 COPY deno.json deno.lock ./
 COPY main.ts ./
 COPY src/ ./src/
-# Warms the module cache, including npm:ldapjs, so the container never needs to
-# fetch anything at startup.
+# Warms the module cache so the container never needs to fetch at startup.
 RUN deno cache main.ts
 
 COPY static/ ./static/
@@ -28,4 +27,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
 # Starts as root only to fix ownership of the bind-mounted /data, then drops to
 # the deno user; see entrypoint.sh. The server itself never runs as root.
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["run", "--allow-net", "--allow-read=/app,/data", "--allow-write=/data", "--allow-env", "--allow-sys", "main.ts"]
+CMD ["run", "--allow-net", "--allow-read=/app,/data", "--allow-write=/data", "--allow-env", "main.ts"]
