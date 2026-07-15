@@ -13,7 +13,17 @@ export interface Config {
   mailFrom: string;
   adminsWriting: string[];
   adminsTa: string[];
-  ldap: boolean;
+  ldap: {
+    enabled: boolean;
+    url: string;
+    base: string;
+    attr: string;
+    bindDn: string;
+    bindPw: string;
+    timeoutMs: number;
+    /** An andrewID known to exist, used to verify lookup really works at boot. */
+    canary: string;
+  };
   smtp: { host: string; port: number; user: string; pass: string };
   maxPdfBytes: number;
 }
@@ -61,7 +71,17 @@ export function loadConfig(env = Deno.env.toObject()): Config {
     mailFrom,
     adminsWriting,
     adminsTa,
-    ldap: get("LDAP") === "on",
+    ldap: {
+      enabled: get("LDAP") === "on",
+      // ldap.andrew.cmu.edu does not resolve; ldap.cmu.edu is the real host.
+      url: get("LDAP_URL") || "ldap://ldap.cmu.edu:389",
+      base: get("LDAP_BASE") || "ou=Person,dc=cmu,dc=edu",
+      attr: get("LDAP_ATTR") || "cmuAndrewId",
+      bindDn: get("LDAP_BIND_DN"),
+      bindPw: get("LDAP_BIND_PW"),
+      timeoutMs: intVar(get("LDAP_TIMEOUT_MS"), 2000, "LDAP_TIMEOUT_MS", problems),
+      canary: get("LDAP_CANARY"),
+    },
     smtp: {
       host: get("SMTP_HOST"),
       port: intVar(get("SMTP_PORT"), 587, "SMTP_PORT", problems),
@@ -73,6 +93,11 @@ export function loadConfig(env = Deno.env.toObject()): Config {
 
   if (cfg.mailMode === "smtp" && !cfg.smtp.host) {
     problems.push("SMTP_HOST is required when MAIL_MODE=smtp");
+  }
+  if (cfg.ldap.enabled && !cfg.ldap.canary) {
+    // Without a canary we cannot tell a working lookup from one that silently
+    // returns nothing, and the form would call every real andrewID unknown.
+    problems.push("LDAP_CANARY (an andrewID known to exist) is required when LDAP=on");
   }
 
   if (problems.length > 0) {

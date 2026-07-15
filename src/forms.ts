@@ -1,33 +1,56 @@
 /**
  * Both forms are plain data. Every field maps to exactly one input, so the
  * renderer, the validator and the email builder can all just walk this list.
+ *
+ * `row` and `width` are layout hints only: fields stay a flat list, so nothing
+ * outside the renderer has to know two fields sit side by side.
  */
 
 import type { Config } from "./config.ts";
-import { dedupeEmails, emailFor } from "./people.ts";
+import { emailFor } from "./people.ts";
+
+interface Common {
+  /** Stable: this is the input name and the archive key. Never rename it. */
+  id: string;
+  /** Shown on the form and used as the caption in the email. */
+  label: string;
+  required?: boolean;
+  help?: string;
+  /** Fields sharing a row id are rendered side by side. */
+  row?: string;
+  /**
+   * Set on the first field of a row to caption the whole row with one label;
+   * the individual fields in it then render without captions of their own.
+   */
+  rowLabel?: string;
+  /** Bulma column modifier, e.g. "is-one-third". Only meaningful with `row`. */
+  width?: string;
+  /** Keep the label out of the form, but still use it in the email. */
+  hideLabel?: boolean;
+}
+
+/** A format constraint checked on the server, with the message shown if it fails. */
+export interface Pattern {
+  re: RegExp;
+  message: string;
+  /** Mobile keyboard hint for the matching input. */
+  inputMode?: "numeric";
+}
+
+export const YEAR: Pattern = {
+  re: /^(19|20)\d{2}$/,
+  message: "Enter a four-digit year, e.g. 2026.",
+  inputMode: "numeric",
+};
 
 export type Field =
-  | { kind: "text"; id: string; label: string; required?: boolean; maxLength?: number }
-  | { kind: "andrewid"; id: string; label: string; required?: boolean; help?: string }
-  | {
-    kind: "paragraph";
-    id: string;
-    label: string;
-    required?: boolean;
-    help?: string;
-    rows?: number;
-    maxLength?: number;
-  }
-  | {
-    kind: "radio";
-    id: string;
-    label: string;
-    required?: boolean;
-    help?: string;
-    options: string[];
-  }
-  | { kind: "checkbox"; id: string; label: string }
-  | { kind: "pdf"; id: string; label: string; help?: string };
+  | (Common & { kind: "text"; maxLength?: number; pattern?: Pattern })
+  | (Common & { kind: "andrewid" })
+  | (Common & { kind: "paragraph"; rows?: number; maxLength?: number; placeholder?: string })
+  | (Common & { kind: "radio"; options: string[] })
+  | (Common & { kind: "select"; options: string[] })
+  | (Common & { kind: "checkbox" })
+  | (Common & { kind: "pdf" });
 
 export interface Section {
   title: string;
@@ -37,13 +60,21 @@ export interface Section {
 
 export type Values = Record<string, string>;
 
+/** An address plus why this person is receiving the mail. */
+export interface Recipient {
+  email: string;
+  role: string;
+}
+
 export interface FormDef {
   id: string;
   title: string;
   intro: string;
+  /** Plain-language list of who receives a submission; shown next to Submit. */
+  audience: string[];
   sections: Section[];
   subject: (v: Values) => string;
-  recipients: (v: Values, cfg: Config) => string[];
+  recipients: (v: Values, cfg: Config) => Recipient[];
 }
 
 export const SCALE_4 = ["excellent", "good", "fair", "poor"];
@@ -60,36 +91,72 @@ export function fieldsOf(form: FormDef): Field[] {
 }
 
 /**
+ * Case-insensitive and order-preserving. When the same person appears twice —
+ * an advisor who is also the instructor — their roles are merged rather than the
+ * address being listed twice.
+ */
+export function dedupeRecipients(recipients: Recipient[]): Recipient[] {
+  const byEmail = new Map<string, Recipient>();
+  for (const r of recipients) {
+    const email = r.email.trim();
+    if (!email) continue;
+    const key = email.toLowerCase();
+    const existing = byEmail.get(key);
+    if (existing) {
+      if (!existing.role.split(", ").includes(r.role)) existing.role += `, ${r.role}`;
+    } else {
+      byEmail.set(key, { email, role: r.role });
+    }
+  }
+  return [...byEmail.values()];
+}
+
+/** andrewIDs that were actually filled in, mapped to recipients with a role. */
+function people(values: Values, ids: string[], role: string): Recipient[] {
+  return ids
+    .map((id) => values[id])
+    .filter((andrewId) => !!andrewId)
+    .map((andrewId) => ({ email: emailFor(andrewId), role }));
+}
+
+// ---------------------------------------------------------------- writing ---
+
+/**
  * The writing form asks for a grade *and* a few sentences on each question.
  * That is just two ordinary fields, so nothing downstream needs to know these
- * belong together.
+ * belong together. The comment box carries no caption of its own: it sits
+ * directly under the ratings it belongs to.
  */
-function rated(id: string, label: string): Field[] {
+function rated(id: string, label: string, required = false): Field[] {
   return [
-    { kind: "radio", id: `${id}_rating`, label, required: true, options: SCALE_4 },
+    { kind: "radio", id: `${id}_rating`, label, required, options: SCALE_4 },
     {
       kind: "paragraph",
       id: `${id}_comment`,
-      label: `${label} — comments`,
+      label: "Comments",
+      hideLabel: true,
+      placeholder: "Optional comments",
       rows: 2,
       maxLength: 5000,
     },
   ];
 }
 
-// ---------------------------------------------------------------- writing ---
-
 export const writingForm: FormDef = {
   id: "writing",
   title: "Writing Review Form",
   intro: `As an evaluator of a student's writing skills, please fill out this form after reading the
-     student's paper. The student and at least two faculty evaluators and one student evaluator
-     then meet to discuss the paper. If all evaluators are unanimously in favor, the student
-     passes. If the student fails, the evaluators give guidance on the necessary revisions, and
-     the student tries again.
+     student's paper. If all evaluators are unanimously in favor, the student
+     passes. If the writing is not reaching the level of quality expected, provide feedback
+     instead of filling this form, and the student tries again.
      Focus your evaluation on the paper's presentation, not on its technical contents. Most
      questions ask for both a few sentences of comments/suggestions and a grade. Suggestions are
      important for feedback to the student!`,
+  audience: [
+    "You, as the reviewer",
+    "The author — the student whose paper this is",
+    "The program administrators",
+  ],
   sections: [
     {
       title: "Paper",
@@ -97,16 +164,19 @@ export const writingForm: FormDef = {
         { kind: "text", id: "paperTitle", label: "Paper title", required: true, maxLength: 300 },
         {
           kind: "andrewid",
+          id: "reviewerId",
+          label: "Your andrewID",
+          required: true,
+          row: "who",
+          help: "A copy of this review is sent to you.",
+        },
+        {
+          kind: "andrewid",
           id: "studentId",
           label: "Student andrewID",
           required: true,
-          help: "The student being evaluated. A copy of this review is sent to them.",
-        },
-        {
-          kind: "pdf",
-          id: "paper",
-          label: "The paper (PDF, optional)",
-          help: "Linked from the email rather than attached. Max 30 MB.",
+          row: "who",
+          help: "The student being evaluated, who also receives a copy.",
         },
       ],
     },
@@ -114,22 +184,15 @@ export const writingForm: FormDef = {
       title: "Review",
       fields: [
         {
-          kind: "andrewid",
-          id: "reviewerId",
-          label: "Your andrewID",
-          required: true,
-          help: "A copy of this review is sent to you.",
-        },
-        {
           kind: "paragraph",
-          id: "q1",
+          id: "mainMessage",
           label: "1. What (in your own words) is the main message of the paper?",
           required: true,
           maxLength: 5000,
         },
         {
           kind: "paragraph",
-          id: "q2",
+          id: "strengths",
           label: "2. What are the paper's strengths?",
           help: "Be as specific as possible and try to mention at least three positive aspects.",
           required: true,
@@ -137,45 +200,58 @@ export const writingForm: FormDef = {
         },
         {
           kind: "paragraph",
-          id: "q3",
+          id: "weaknesses",
           label: "3. What are the paper's weaknesses?",
           help:
-            "Be as specific as possible and try to mention at least three things that could be improved.",
+            "Be as specific as possible and try to mention at least three suggestions for improvement.",
           required: true,
           maxLength: 5000,
         },
         ...rated(
-          "q4",
-          "4. How clear is the paper to you and how clear will it be to its intended audience?",
+          "abstract",
+          "4. How are the abstract and introduction at indicating what is coming later in the paper?",
         ),
         ...rated(
-          "q5",
-          "5. How are the abstract and introduction at indicating what is coming later in the paper?",
+          "contributions",
+          "5. How clearly are the contributions of the paper identified and supported?",
         ),
         ...rated(
-          "q6",
+          "background",
           "6. Is the presentation of background concepts adequate for the intended audience?",
         ),
-        ...rated("q7", "7. How well do the conclusions summarize the results of the paper?"),
-        ...rated("q8", "8. Is the paper well organized?"),
-        ...rated("q9", "9. Do ideas and words flow smoothly at the paragraph level?"),
         ...rated(
-          "q10",
-          "10. Does the paper have an appropriate balance between technical details and high-level concepts?",
+          "writing",
+          "7. How clear is the paper to you (organization, flow, grammar, jargon) and how clear will it be to its intended audience?",
         ),
         ...rated(
-          "q11",
-          "11. How well does the paper use terminology, equations, pseudocode, figures, and citations?",
+          "technical",
+          "8. How well does it use terminology, equations, pseudocode, figures, and citations?",
         ),
-        ...rated("q12", "12. How are the spelling and grammar?"),
-        ...rated("q13", "13. Your overall evaluation"),
-        { kind: "checkbox", id: "passVote", label: "I vote to PASS this paper" },
+        ...rated("overall", "9. Your overall evaluation", true),
+        {
+          kind: "pdf",
+          id: "paper",
+          label: "Additional comments (PDF, optional)",
+          help: "Will be shared with the student.",
+        },
+        // The pass vote is the reviewer's conclusion, so it is deliberately the
+        // very last thing on the page.
+        {
+          kind: "checkbox",
+          id: "passVote",
+          label:
+            "As a reviewer, I support passing the author for the writing requirements based on this paper.",
+        },
       ],
     },
   ],
   subject: (v) => `[Writing Review] ${v.paperTitle} — reviewed by ${v.reviewerId}`,
   recipients: (v, cfg) =>
-    dedupeEmails([emailFor(v.reviewerId), emailFor(v.studentId), ...cfg.adminsWriting]),
+    dedupeRecipients([
+      ...people(v, ["reviewerId"], "reviewer"),
+      ...people(v, ["studentId"], "author"),
+      ...cfg.adminsWriting.map((email) => ({ email, role: "program administrator" })),
+    ]),
 };
 
 // --------------------------------------------------------------------- ta ---
@@ -184,14 +260,24 @@ function taRating(id: string, label: string, help: string): Field {
   return { kind: "radio", id, label, help, options: [...SCALE_5, NO_BASIS] };
 }
 
+/** Co-advising is common, so more than one advisor must be possible. */
+const ADVISOR_IDS = ["advisorId", "advisorId2", "advisorId3"];
+
 export const taForm: FormDef = {
   id: "ta",
   title: "Faculty TA Evaluation Form",
   intro:
-    `This form provides feedback to the student in their role as TA. Please include constructive
+    `This form provides feedback to the student in their role as TA after the conclusion of the semester. 
+     Please include constructive
      comments, both positive and negative, about the TA's performance, with an aim toward helping
      them improve these skills. Please skip any items that are not applicable or where you have
      insufficient information to evaluate the student.`,
+  audience: [
+    "You, as the instructor",
+    "The student being evaluated",
+    "The student's advisor(s)",
+    "The program administrators",
+  ],
   sections: [
     {
       title: "Course",
@@ -201,6 +287,7 @@ export const taForm: FormDef = {
           id: "instructorId",
           label: "Your andrewID",
           required: true,
+          row: "who",
           help: "A copy of this evaluation is sent to you.",
         },
         {
@@ -208,6 +295,7 @@ export const taForm: FormDef = {
           id: "studentId",
           label: "Student andrewID",
           required: true,
+          row: "who",
           help: "The TA being evaluated.",
         },
         {
@@ -215,18 +303,47 @@ export const taForm: FormDef = {
           id: "advisorId",
           label: "Advisor andrewID",
           required: true,
-          help: "The student's advisor, who also receives a copy.",
+          row: "advisors",
+          rowLabel: "Advisor andrewID(s)",
+          help: "The student's advisor(s), who also receive a copy.",
         },
-        { kind: "text", id: "courseNumber", label: "Course number", required: true, maxLength: 40 },
-        { kind: "text", id: "courseTitle", label: "Course title", required: true, maxLength: 200 },
+        { kind: "andrewid", id: "advisorId2", label: "Second advisor andrewID", row: "advisors" },
+        { kind: "andrewid", id: "advisorId3", label: "Third advisor andrewID", row: "advisors" },
         {
-          kind: "radio",
+          kind: "text",
+          id: "courseNumber",
+          label: "Course number",
+          required: true,
+          maxLength: 40,
+          row: "course",
+          width: "is-one-third",
+        },
+        {
+          kind: "text",
+          id: "courseTitle",
+          label: "Course title",
+          required: true,
+          maxLength: 200,
+          row: "course",
+        },
+        {
+          kind: "select",
           id: "semester",
           label: "Semester taught",
           required: true,
+          row: "when",
           options: ["Spring", "Fall", "Summer", "CASOS Summer Institute"],
         },
-        { kind: "text", id: "year", label: "Semester year", required: true, maxLength: 4 },
+        {
+          kind: "text",
+          id: "year",
+          label: "Year",
+          required: true,
+          maxLength: 4,
+          pattern: YEAR,
+          row: "when",
+          width: "is-one-third",
+        },
       ],
     },
     {
@@ -280,11 +397,11 @@ export const taForm: FormDef = {
   ],
   subject: (v) => `[TA Evaluation] ${v.studentId} — ${v.courseNumber} ${v.semester} ${v.year}`,
   recipients: (v, cfg) =>
-    dedupeEmails([
-      emailFor(v.instructorId),
-      emailFor(v.studentId),
-      emailFor(v.advisorId),
-      ...cfg.adminsTa,
+    dedupeRecipients([
+      ...people(v, ["instructorId"], "instructor"),
+      ...people(v, ["studentId"], "student"),
+      ...people(v, ADVISOR_IDS, "advisor"),
+      ...cfg.adminsTa.map((email) => ({ email, role: "program administrator" })),
     ]),
 };
 

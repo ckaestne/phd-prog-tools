@@ -7,14 +7,15 @@
  */
 
 import { join } from "@std/path";
-import type { Values } from "./forms.ts";
+import type { Recipient, Values } from "./forms.ts";
 
 export interface Submission {
   id: string;
   formId: string;
   submittedAt: string;
   values: Values;
-  recipients: string[];
+  /** Addresses with the role each person was mailed in. */
+  recipients: Recipient[];
   upload: { uuid: string; filename: string; bytes: number } | null;
   mail: string;
 }

@@ -16,7 +16,6 @@ export interface Message {
   replyTo?: string;
   subject: string;
   text: string;
-  html: string;
 }
 
 export interface Mailer {
@@ -30,7 +29,6 @@ export class DevMailer implements Mailer {
   async send(msg: Message): Promise<void> {
     const dir = join(this.dataDir, "outbox");
     await Deno.mkdir(dir, { recursive: true });
-    const boundary = `_b_${crypto.randomUUID()}`;
     const eml = [
       `From: ${msg.from}`,
       `To: ${msg.to.join(", ")}`,
@@ -38,17 +36,9 @@ export class DevMailer implements Mailer {
       `Subject: ${msg.subject}`,
       `Date: ${new Date().toUTCString()}`,
       "MIME-Version: 1.0",
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
-      "",
-      `--${boundary}`,
       "Content-Type: text/plain; charset=utf-8",
       "",
       msg.text,
-      `--${boundary}`,
-      "Content-Type: text/html; charset=utf-8",
-      "",
-      msg.html,
-      `--${boundary}--`,
       "",
     ].filter((l) => l !== null).join("\r\n");
 
@@ -81,10 +71,6 @@ export function createMailer(cfg: Config): Mailer {
 
 // ------------------------------------------------------------ email body ---
 
-function escapeHtml(s: string): string {
-  return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
-
 export interface BodyContext {
   form: FormDef;
   values: Values;
@@ -96,7 +82,6 @@ export interface BodyContext {
 
 function display(field: { kind: string; id: string }, ctx: BodyContext): string {
   const v = ctx.values[field.id] ?? "";
-  if (field.kind === "checkbox") return v ? "yes" : "no";
   if (field.kind === "andrewid" && v) {
     const name = ctx.names[v];
     return name ? `${name} (${v}@andrew.cmu.edu)` : `${v}@andrew.cmu.edu`;
@@ -104,51 +89,60 @@ function display(field: { kind: string; id: string }, ctx: BodyContext): string 
   return v;
 }
 
+/** Free text is quoted, so it stays readable however many lines it runs to. */
+function blockquote(value: string): string[] {
+  return value.replace(/\r\n/g, "\n").split("\n").map((line) => `> ${line}`.trimEnd());
+}
+
 /**
+ * The message is plain text — mail clients render it consistently, there is
+ * nothing to escape, and it stays readable in any reader. The headings and
+ * quotes happen to be valid Markdown, which costs nothing.
+ *
  * Walks the form definition, so a question added to the schema can never be
  * silently missing from the email.
  */
-export function renderBody(ctx: BodyContext): { text: string; html: string } {
-  const text: string[] = [];
-  const html: string[] = [`<div style="font-family:sans-serif;max-width:40rem">`];
-
-  html.push(`<h1 style="font-size:1.3rem">${escapeHtml(ctx.form.title)}</h1>`);
-  text.push(ctx.form.title, "=".repeat(ctx.form.title.length), "");
+export function renderBody(ctx: BodyContext): string {
+  const out: string[] = [ctx.form.title, "=".repeat(ctx.form.title.length)];
 
   for (const section of ctx.form.sections) {
-    text.push("", section.title, "-".repeat(section.title.length));
-    html.push(
-      `<h2 style="font-size:1.1rem;margin-top:1.5rem">${escapeHtml(section.title)}</h2><dl>`,
-    );
+    out.push("", section.title, "-".repeat(section.title.length));
 
     for (const field of section.fields) {
-      if (field.kind === "pdf") continue;
+      // The upload sits at its own position in the form and carries its own
+      // label, so it needs no special casing at the end of the message.
+      if (field.kind === "pdf") {
+        if (!ctx.uploadUrl) continue;
+        out.push("", `${field.label}: ${ctx.uploadUrl}`);
+        continue;
+      }
+
+      // A checkbox label is a whole sentence, so "<sentence>: yes" reads badly.
+      // Tick it instead — unambiguous either way, and it always states the vote
+      // rather than omitting it when unchecked.
+      if (field.kind === "checkbox") {
+        out.push("", `[${ctx.values[field.id] ? "x" : " "}] ${field.label}`);
+        continue;
+      }
+
       const value = display(field, ctx);
       if (!value) continue;
-      text.push(`${field.label}: ${value}`);
-      html.push(
-        `<dt style="font-weight:bold;margin-top:.75rem">${escapeHtml(field.label)}</dt>` +
-          `<dd style="margin:0 0 0 1rem;white-space:pre-wrap">${escapeHtml(value)}</dd>`,
-      );
+
+      // A comment box with no caption belongs to the rating just above it, so
+      // it is quoted directly under that line rather than starting a new block.
+      if (field.kind === "paragraph") {
+        if (!field.hideLabel) out.push("", field.label);
+        out.push(...blockquote(value));
+        continue;
+      }
+      out.push("", `${field.label}: ${value}`);
     }
-    html.push(`</dl>`);
   }
 
-  if (ctx.uploadUrl) {
-    text.push("", `Paper: ${ctx.uploadUrl}`);
-    html.push(
-      `<p style="margin-top:1.5rem"><a href="${ctx.uploadUrl}">Download the paper (PDF)</a></p>`,
-    );
-  }
-
-  const footer =
-    `Submitted via ${ctx.baseUrl}. This address is not monitored; reply to the sender.`;
-  text.push("", "--", footer);
-  html.push(
-    `<hr style="margin-top:2rem"><p style="color:#666;font-size:.85rem">${
-      escapeHtml(footer)
-    }</p></div>`,
+  out.push(
+    "",
+    "--",
+    `Submitted via ${ctx.baseUrl}. This address is not monitored; reply to the sender.`,
   );
-
-  return { text: text.join("\n"), html: html.join("\n") };
+  return out.join("\n");
 }

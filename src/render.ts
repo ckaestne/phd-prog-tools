@@ -3,7 +3,7 @@
  * use raw() only for markup we authored ourselves.
  */
 
-import { type Field, type FormDef, type Values } from "./forms.ts";
+import type { Field, FormDef, Recipient, Section, Values } from "./forms.ts";
 
 class Raw {
   constructor(readonly value: string) {}
@@ -64,7 +64,7 @@ export type Errors = Record<string, string>;
  * <label for=...> would point at no element.
  */
 function fieldShell(field: Field, control: Raw, errors: Errors, grouped = false): Raw {
-  const help = "help" in field && field.help
+  const help = field.help
     ? html`
       <p class="help">${field.help}</p>
     `
@@ -74,24 +74,29 @@ function fieldShell(field: Field, control: Raw, errors: Errors, grouped = false)
       <p class="help is-danger">${errors[field.id]}</p>
     `
     : "";
-  const required = "required" in field && field.required
+  const required = field.required
     ? html`
       <span class="has-text-danger" title="required">*</span>
     `
     : "";
 
+  if (field.hideLabel) {
+    return html`
+      <div class="field">${control}${error}</div>
+    `;
+  }
   if (grouped) {
     return html`
       <fieldset class="field">
         <legend class="label">${field.label} ${required}</legend>
-        ${help} ${control} ${error}
+        ${help}${control}${error}
       </fieldset>
     `;
   }
   return html`
     <div class="field">
       <label class="label" for="${field.id}">${field.label} ${required}</label>
-      ${help} ${control} ${error}
+      ${help}${control}${error}
     </div>
   `;
 }
@@ -99,6 +104,9 @@ function fieldShell(field: Field, control: Raw, errors: Errors, grouped = false)
 function renderField(field: Field, values: Values, errors: Errors): Raw {
   const v = values[field.id] ?? "";
   const danger = errors[field.id] ? " is-danger" : "";
+  const maxLength = "maxLength" in field && field.maxLength
+    ? raw(` maxlength="${field.maxLength}"`)
+    : "";
 
   switch (field.kind) {
     case "text":
@@ -112,7 +120,9 @@ function renderField(field: Field, values: Values, errors: Errors): Raw {
               id="${field.id}"
               name="${field.id}"
               value="${v}"
-              ${field.maxLength ? raw(`maxlength="${field.maxLength}"`) : ""}
+              ${maxLength}${field.pattern?.inputMode
+                ? raw(` inputmode="${field.pattern.inputMode}"`)
+                : ""}
             >
           </div>
         `,
@@ -135,7 +145,7 @@ function renderField(field: Field, values: Values, errors: Errors): Raw {
               autocapitalize="off"
               autocorrect="off"
               spellcheck="false"
-              maxlength="20"
+              maxlength="9"
               placeholder="e.g. jdoe"
             >
             <p class="help andrewid-hint" data-hint-for="${field.id}"></p>
@@ -154,7 +164,8 @@ function renderField(field: Field, values: Values, errors: Errors): Raw {
               id="${field.id}"
               name="${field.id}"
               rows="${String(field.rows ?? 4)}"
-              ${field.maxLength ? raw(`maxlength="${field.maxLength}"`) : ""}
+              placeholder="${field.placeholder ?? ""}"
+              ${maxLength}
             >${v}</textarea>
           </div>
         `,
@@ -178,6 +189,26 @@ function renderField(field: Field, values: Values, errors: Errors): Raw {
         `,
         errors,
         true,
+      );
+
+    case "select":
+      return fieldShell(
+        field,
+        html`
+          <div class="control">
+            <div class="select${raw(danger)} is-fullwidth">
+              <select id="${field.id}" name="${field.id}">
+                <option value=""></option>
+                ${field.options.map((opt) =>
+                  html`
+                    <option value="${opt}" ${v === opt ? raw("selected") : ""}>${opt}</option>
+                  `
+                )}
+              </select>
+            </div>
+          </div>
+        `,
+        errors,
       );
 
     case "checkbox":
@@ -211,6 +242,88 @@ function renderField(field: Field, values: Values, errors: Errors): Raw {
   }
 }
 
+/**
+ * Consecutive fields sharing a `row` are laid out side by side. Grouping happens
+ * here and nowhere else, so the fields themselves stay a flat list.
+ */
+function renderFields(fields: Field[], values: Values, errors: Errors): Raw[] {
+  const out: Raw[] = [];
+  for (let i = 0; i < fields.length;) {
+    const row = fields[i].row;
+    if (!row) {
+      out.push(renderField(fields[i], values, errors));
+      i++;
+      continue;
+    }
+    const group: Field[] = [];
+    while (i < fields.length && fields[i].row === row) group.push(fields[i++]);
+
+    // A row may be captioned once as a whole (e.g. "Advisor andrewID(s)" over
+    // three boxes); the fields in it then render without captions of their own.
+    const head = group[0];
+    const columns = html`
+      <div class="columns">${group.map((f) =>
+        html`
+          <div class="column ${f.width ?? ""}">${renderField(
+            head.rowLabel ? { ...f, hideLabel: true } : f,
+            values,
+            errors,
+          )}</div>
+        `
+      )}</div>
+    `;
+
+    if (!head.rowLabel) {
+      out.push(columns);
+      continue;
+    }
+    out.push(html`
+      <div class="field">
+        <label class="label" for="${head.id}">${head.rowLabel} ${head.required
+          ? html`
+            <span class="has-text-danger" title="required">*</span>
+          `
+          : ""}</label>
+        ${head.help
+          ? html`
+            <p class="help">${head.help}</p>
+          `
+          : ""} ${columns}
+      </div>
+    `);
+  }
+  return out;
+}
+
+function renderSection(section: Section, values: Values, errors: Errors): Raw {
+  return html`
+    <div class="box">
+      <h2 class="title is-5">${section.title}</h2>
+      ${section.description
+        ? html`
+          <p class="content is-italic">${section.description}</p>
+        `
+        : ""} ${renderFields(section.fields, values, errors)}
+    </div>
+  `;
+}
+
+function audienceNotice(form: FormDef): Raw {
+  return html`
+    <div class="notification is-info is-light">
+      <p><strong>When you submit, this ${form.title.toLowerCase().replace(
+        / form$/,
+        "",
+      )} is emailed to:</strong></p>
+      <ul style="margin-top:.5rem">${form.audience.map((a) =>
+        html`
+          <li>${a}</li>
+        `
+      )}</ul>
+    </div>
+  `;
+}
+
 export function renderForm(form: FormDef, values: Values, errors: Errors): string {
   const summary = Object.keys(errors).length > 0
     ? html`
@@ -222,50 +335,66 @@ export function renderForm(form: FormDef, values: Values, errors: Errors): strin
 
   const body = html`
     <h1 class="title">${form.title}</h1>
-    <p class="subtitle is-6">Carnegie Mellon University · S3D PhD Program</p>
+    <p class="subtitle is-6">Carnegie Mellon University · S3D PhD Programs</p>
     <div class="content">${form.intro.split("\n").map((l) => l.trim()).join(" ")}</div>
     ${summary}
     <form method="post" enctype="multipart/form-data" novalidate>
-      ${form.sections.map((section) =>
-        html`
-          <div class="box">
-            <h2 class="title is-5">${section.title}</h2>
-            ${section.description
-              ? html`
-                <p class="content is-italic">${section.description}</p>
-              `
-              : ""} ${section.fields.map((f) => renderField(f, values, errors))}
-          </div>
-        `
-      )}
-      <button class="button is-link" type="submit">Submit and send</button>
+      ${form.sections.map((s) => renderSection(s, values, errors))} ${audienceNotice(form)}
+      <button class="button is-link is-medium" type="submit">Send</button>
     </form>
   `;
 
   return layout(form.title, body);
 }
 
-export function renderThanks(form: FormDef, recipients: string[], mailOk: boolean): string {
+function recipientList(recipients: Recipient[]): Raw {
+  return html`
+    <table class="table is-fullwidth is-narrow">
+      <tbody>${recipients.map((r) =>
+        html`
+          <tr>
+            <td><code>${r.email}</code></td>
+            <td class="has-text-grey">${r.role}</td>
+          </tr>
+        `
+      )}</tbody>
+    </table>
+  `;
+}
+
+/** `messageText` is the exact plain-text body that was mailed, shown verbatim. */
+export function renderThanks(
+  form: FormDef,
+  recipients: Recipient[],
+  mailOk: boolean,
+  subject: string,
+  messageText: string,
+): string {
   const body = html`
     <h1 class="title">${mailOk ? "Thank you" : "Recorded, but not sent"}</h1>
     ${mailOk
       ? html`
         <div class="notification is-success">
-          Your ${form.title.toLowerCase()} was recorded and emailed to:
+          Your ${form.title.toLowerCase()} was recorded and emailed to the people below.
         </div>
       `
       : html`
         <div class="notification is-warning">
           Your ${form.title
             .toLowerCase()} was <strong>recorded</strong>, but email delivery failed. Please contact the
-          program administrators — the submission is saved and can be re-sent. It was meant to reach:
+          program administrators — the submission is saved and can be re-sent. It was meant to reach the
+          people below.
         </div>
       `}
-    <ul class="content">${recipients.map((r) =>
-      html`
-        <li>${r}</li>
-      `
-    )}</ul>
+    <h2 class="title is-5">${mailOk ? "Sent to" : "Intended recipients"}</h2>
+    ${recipientList(recipients)}
+    <h2 class="title is-5">${mailOk ? "The message that was sent" : "The message"}</h2>
+    <div class="box">
+      <p class="has-text-grey" style="margin-bottom:.75rem">
+        <strong>Subject:</strong> ${subject}
+      </p>
+      <pre style="white-space:pre-wrap;word-break:break-word">${messageText}</pre>
+    </div>
     <a class="button" href="/">Back</a>
   `;
   return layout("Thank you", body);
@@ -274,7 +403,7 @@ export function renderThanks(form: FormDef, recipients: string[], mailOk: boolea
 export function renderIndex(): string {
   const body = html`
     <h1 class="title">PhD Program Forms</h1>
-    <p class="subtitle is-6">Carnegie Mellon University · S3D PhD Program</p>
+    <p class="subtitle is-6">Carnegie Mellon University · S3D PhD Programs</p>
     <div class="content">
       <p>Each submission is emailed to everyone who needs it and archived.</p>
       <ul>

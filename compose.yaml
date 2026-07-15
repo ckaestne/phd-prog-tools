@@ -1,0 +1,42 @@
+services:
+  phd-prog-tools:
+    build: .
+    restart: unless-stopped
+    # Only nginx should reach this; it terminates TLS for
+    # phd-prog-tools.s3d.cmu.edu. Drop the 127.0.0.1 prefix to expose it directly.
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Submissions, uploaded PDFs and the dev outbox. This is the data that
+      # must be backed up, and the only thing that must survive a rebuild.
+      - ./data:/data
+    environment:
+      PHDFORMS_BASE_URL: https://phd-prog-tools.s3d.cmu.edu
+
+      # dev  -> writes .eml files to /data/outbox and sends nothing
+      # smtp -> really sends (needs SMTP_HOST; see README)
+      PHDFORMS_MAIL_MODE: dev
+      PHDFORMS_MAIL_FROM: S3D PhD Forms <no-reply@s3d.cmu.edu>
+
+      # Copied on every submission. Fill these in before going live.
+      PHDFORMS_ADMINS_WRITING: ""
+      PHDFORMS_ADMINS_TA: ""
+
+      # andrewID -> name lookup. Anonymous binds to CMU's directory read nothing,
+      # so this needs a service account; without one the app self-disables lookup
+      # at boot and simply shows no names. LDAP_CANARY is an andrewID known to
+      # exist, used to check lookup really works.
+      PHDFORMS_LDAP: "off"
+      PHDFORMS_LDAP_CANARY: kaestner
+      # PHDFORMS_LDAP_BIND_DN: ""
+      # PHDFORMS_LDAP_BIND_PW: ""
+
+      # PHDFORMS_SMTP_HOST: ""
+      # PHDFORMS_SMTP_PORT: "587"
+      # PHDFORMS_SMTP_USER: ""
+      # PHDFORMS_SMTP_PASS: ""
+
+    # Secrets (SMTP and LDAP passwords) belong here rather than above, so they
+    # stay out of git. Create the file or delete these two lines.
+    # env_file:
+    #   - .env

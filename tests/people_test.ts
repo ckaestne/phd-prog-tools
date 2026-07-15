@@ -1,8 +1,8 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { dedupeEmails, emailFor, isAndrewId, normalizeAndrewId } from "../src/people.ts";
+import { emailFor, isAndrewId, normalizeAndrewId } from "../src/people.ts";
 
 Deno.test("valid andrewIDs are accepted", () => {
-  for (const id of ["jdoe", "kaestner", "ab", "a1b2c3", "x".repeat(20)]) {
+  for (const id of ["jdoe", "kaestner", "ab", "a1b2c3", "x".repeat(9)]) {
     assert(isAndrewId(id), `${id} should be valid`);
   }
 });
@@ -21,7 +21,7 @@ Deno.test("andrewID validation rejects anything that isn't a bare id", () => {
     "../etc/passwd",
     "jdoe,attacker",
     "jdoe\nBcc: attacker@evil.com",
-    "x".repeat(21),
+    "x".repeat(10),
   ];
   for (const id of bad) assert(!isAndrewId(id), `${id} should be rejected`);
 });
@@ -36,11 +36,4 @@ Deno.test("emailFor derives the andrew address", () => {
 
 Deno.test("emailFor refuses an invalid id rather than building a bad address", () => {
   assertThrows(() => emailFor("jdoe@evil.com"));
-});
-
-Deno.test("dedupeEmails is case-insensitive and order-preserving", () => {
-  assertEquals(
-    dedupeEmails(["a@x.edu", "B@x.edu", "", "  ", "a@X.edu", "c@x.edu"]),
-    ["a@x.edu", "B@x.edu", "c@x.edu"],
-  );
 });

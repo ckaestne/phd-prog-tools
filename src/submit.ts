@@ -75,10 +75,17 @@ export function validate(
         }
         break;
       case "radio":
+      case "select":
         // Rejects tampering and stale bookmarks.
         if (!field.options.includes(v)) errors[field.id] = "Invalid selection.";
         break;
       case "text":
+        if (field.maxLength && v.length > field.maxLength) {
+          errors[field.id] = `Please keep this under ${field.maxLength} characters.`;
+        } else if (field.pattern && !field.pattern.re.test(v)) {
+          errors[field.id] = field.pattern.message;
+        }
+        break;
       case "paragraph":
         if (field.maxLength && v.length > field.maxLength) {
           errors[field.id] = `Please keep this under ${field.maxLength} characters.`;

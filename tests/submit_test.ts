@@ -9,16 +9,16 @@ const pdf = (extra = 0): Upload => ({
 });
 
 function validWriting(): Record<string, string> {
-  const v: Record<string, string> = {
+  // Only the overall rating is required; the rest may be skipped.
+  return {
     paperTitle: "A Paper",
     studentId: "jdoe",
     reviewerId: "kaestner",
-    q1: "message",
-    q2: "strengths",
-    q3: "weaknesses",
+    mainMessage: "message",
+    strengths: "strengths",
+    weaknesses: "weaknesses",
+    overall_rating: "good",
   };
-  for (let i = 4; i <= 13; i++) v[`q${i}_rating`] = "good";
-  return v;
 }
 
 Deno.test("a complete writing submission validates", () => {
@@ -28,10 +28,10 @@ Deno.test("a complete writing submission validates", () => {
 Deno.test("missing required fields are reported", () => {
   const v = validWriting();
   v.paperTitle = "";
-  v.q1 = "";
+  v.mainMessage = "";
   const errors = validate(writingForm, v, null, MAX);
   assertEquals(errors.paperTitle, "This field is required.");
-  assertEquals(errors.q1, "This field is required.");
+  assertEquals(errors.mainMessage, "This field is required.");
 });
 
 Deno.test("a bad andrewID is rejected", () => {
@@ -42,8 +42,15 @@ Deno.test("a bad andrewID is rejected", () => {
 
 Deno.test("a tampered radio value is rejected", () => {
   const v = validWriting();
-  v.q4_rating = "superb";
-  assertEquals(validate(writingForm, v, null, MAX).q4_rating, "Invalid selection.");
+  v.overall_rating = "superb";
+  assertEquals(validate(writingForm, v, null, MAX).overall_rating, "Invalid selection.");
+});
+
+Deno.test("ratings other than overall may be skipped", () => {
+  const v = validWriting();
+  assertEquals(validate(writingForm, v, null, MAX), {});
+  v.overall_rating = "";
+  assertEquals(validate(writingForm, v, null, MAX).overall_rating, "This field is required.");
 });
 
 Deno.test("over-length text is rejected", () => {
@@ -68,8 +75,8 @@ Deno.test("a valid PDF passes", () => {
   assertEquals(validate(writingForm, validWriting(), pdf(), MAX), {});
 });
 
-Deno.test("TA ratings are optional but overall is required", () => {
-  const base = {
+function validTa(): Record<string, string> {
+  return {
     instructorId: "prof",
     studentId: "jdoe",
     advisorId: "kaestner",
@@ -77,14 +84,39 @@ Deno.test("TA ratings are optional but overall is required", () => {
     courseTitle: "Principles of Software Construction",
     semester: "Fall",
     year: "2026",
+    overall: "good",
   };
-  assertEquals(validate(taForm, { ...base, overall: "good" }, null, MAX), {});
-  assert(validate(taForm, { ...base, overall: "" }, null, MAX).overall);
+}
+
+Deno.test("TA ratings are optional but overall is required", () => {
+  assertEquals(validate(taForm, validTa(), null, MAX), {});
+  assert(validate(taForm, { ...validTa(), overall: "" }, null, MAX).overall);
   // "no basis to judge" is a real selectable option, not an error.
+  assertEquals(validate(taForm, { ...validTa(), prep: "no basis to judge" }, null, MAX), {});
+});
+
+Deno.test("the year must be a four-digit year", () => {
+  for (const year of ["not a year", "26", "20267", "2026a", "-1", "0"]) {
+    assert(
+      validate(taForm, { ...validTa(), year }, null, MAX).year,
+      `${year} should be rejected`,
+    );
+  }
+  for (const year of ["2026", "1999"]) {
+    assertEquals(validate(taForm, { ...validTa(), year }, null, MAX), {});
+  }
+});
+
+Deno.test("a tampered semester value is rejected", () => {
   assertEquals(
-    validate(taForm, { ...base, overall: "good", prep: "no basis to judge" }, null, MAX),
-    {},
+    validate(taForm, { ...validTa(), semester: "Winter" }, null, MAX).semester,
+    "Invalid selection.",
   );
+});
+
+Deno.test("optional advisors must still be valid andrewIDs when given", () => {
+  assertEquals(validate(taForm, { ...validTa(), advisorId2: "" }, null, MAX), {});
+  assert(validate(taForm, { ...validTa(), advisorId2: "not an id" }, null, MAX).advisorId2);
 });
 
 Deno.test("parse reads only schema fields and normalizes andrewIDs", async () => {

@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { taForm, writingForm } from "../src/forms.ts";
+import { dedupeRecipients, taForm, writingForm } from "../src/forms.ts";
 import type { Config } from "../src/config.ts";
 
 const cfg = {
@@ -7,10 +7,14 @@ const cfg = {
   adminsTa: ["ta-admin@s3d.cmu.edu"],
 } as Config;
 
-Deno.test("writing form mails reviewer, student and admins", () => {
+Deno.test("writing form mails reviewer, author and admins, each with a role", () => {
   assertEquals(
     writingForm.recipients({ reviewerId: "kaestner", studentId: "jdoe" }, cfg),
-    ["kaestner@andrew.cmu.edu", "jdoe@andrew.cmu.edu", "writing-admin@cs.cmu.edu"],
+    [
+      { email: "kaestner@andrew.cmu.edu", role: "reviewer" },
+      { email: "jdoe@andrew.cmu.edu", role: "author" },
+      { email: "writing-admin@cs.cmu.edu", role: "program administrator" },
+    ],
   );
 });
 
@@ -18,18 +22,73 @@ Deno.test("TA form mails instructor, student, advisor and admins", () => {
   assertEquals(
     taForm.recipients({ instructorId: "prof", studentId: "jdoe", advisorId: "kaestner" }, cfg),
     [
-      "prof@andrew.cmu.edu",
-      "jdoe@andrew.cmu.edu",
-      "kaestner@andrew.cmu.edu",
-      "ta-admin@s3d.cmu.edu",
+      { email: "prof@andrew.cmu.edu", role: "instructor" },
+      { email: "jdoe@andrew.cmu.edu", role: "student" },
+      { email: "kaestner@andrew.cmu.edu", role: "advisor" },
+      { email: "ta-admin@s3d.cmu.edu", role: "program administrator" },
     ],
   );
 });
 
-Deno.test("TA form does not mail the advisor twice when they are the instructor", () => {
+Deno.test("TA form includes every advisor a co-advised student has", () => {
+  const to = taForm.recipients({
+    instructorId: "prof",
+    studentId: "jdoe",
+    advisorId: "kaestner",
+    advisorId2: "aldrich",
+    advisorId3: "bogart",
+  }, cfg);
+  assertEquals(to.filter((r) => r.role === "advisor").map((r) => r.email), [
+    "kaestner@andrew.cmu.edu",
+    "aldrich@andrew.cmu.edu",
+    "bogart@andrew.cmu.edu",
+  ]);
+});
+
+Deno.test("blank optional advisors are skipped, not mailed", () => {
+  const to = taForm.recipients({
+    instructorId: "prof",
+    studentId: "jdoe",
+    advisorId: "kaestner",
+    advisorId2: "",
+    advisorId3: "",
+  }, cfg);
+  assertEquals(to.length, 4);
+});
+
+Deno.test("someone who is both instructor and advisor is mailed once, with both roles", () => {
   assertEquals(
     taForm.recipients({ instructorId: "kaestner", studentId: "jdoe", advisorId: "kaestner" }, cfg),
-    ["kaestner@andrew.cmu.edu", "jdoe@andrew.cmu.edu", "ta-admin@s3d.cmu.edu"],
+    [
+      { email: "kaestner@andrew.cmu.edu", role: "instructor, advisor" },
+      { email: "jdoe@andrew.cmu.edu", role: "student" },
+      { email: "ta-admin@s3d.cmu.edu", role: "program administrator" },
+    ],
+  );
+});
+
+Deno.test("dedupeRecipients is case-insensitive, order-preserving and drops empties", () => {
+  assertEquals(
+    dedupeRecipients([
+      { email: "a@x.edu", role: "reviewer" },
+      { email: "B@x.edu", role: "author" },
+      { email: "", role: "nobody" },
+      { email: "A@X.edu", role: "advisor" },
+    ]),
+    [
+      { email: "a@x.edu", role: "reviewer, advisor" },
+      { email: "B@x.edu", role: "author" },
+    ],
+  );
+});
+
+Deno.test("a repeated role is not listed twice for the same person", () => {
+  assertEquals(
+    dedupeRecipients([
+      { email: "a@x.edu", role: "advisor" },
+      { email: "a@x.edu", role: "advisor" },
+    ]),
+    [{ email: "a@x.edu", role: "advisor" }],
   );
 });
 
@@ -38,4 +97,18 @@ Deno.test("every field id is unique within a form", () => {
     const ids = form.sections.flatMap((s) => s.fields).map((f) => f.id);
     assertEquals(new Set(ids).size, ids.length, `${form.id} has duplicate field ids`);
   }
+});
+
+Deno.test("only the overall rating is required on the writing form", () => {
+  const required = writingForm.sections
+    .flatMap((s) => s.fields)
+    .filter((f) => f.kind === "radio" && f.required)
+    .map((f) => f.id);
+  assertEquals(required, ["overall_rating"]);
+});
+
+Deno.test("the pass vote is the very last thing on the writing form, after the PDF", () => {
+  const fields = writingForm.sections.flatMap((s) => s.fields);
+  assertEquals(fields[fields.length - 1].id, "passVote");
+  assertEquals(fields[fields.length - 2].kind, "pdf");
 });

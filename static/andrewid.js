@@ -26,7 +26,7 @@
   async function check(input) {
     const id = input.value.trim().toLowerCase();
     if (!id) return show(input, "", "");
-    if (!/^[a-z][a-z0-9]{1,19}$/.test(id)) {
+    if (!/^[a-z][a-z0-9]{1,8}$/.test(id)) {
       return show(input, "Not a valid andrewID.", "is-danger");
     }
     try {

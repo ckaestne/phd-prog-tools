@@ -5,12 +5,26 @@ import { Archive, newSubmissionId, type Submission } from "./src/archive.ts";
 import { createMailer, renderBody } from "./src/mail.ts";
 import { parse, validate } from "./src/submit.ts";
 import { renderError, renderForm, renderIndex, renderThanks } from "./src/render.ts";
-import { isAndrewId, type NameLookup, NoNameLookup, normalizeAndrewId } from "./src/people.ts";
+import {
+  checkLookup,
+  isAndrewId,
+  LdapNameLookup,
+  type NameLookup,
+  NoNameLookup,
+  normalizeAndrewId,
+} from "./src/people.ts";
 
 const cfg = loadConfig();
 const archive = new Archive(cfg.dataDir);
 const mailer = createMailer(cfg);
-const lookup: NameLookup = new NoNameLookup(); // LDAP drops in here once proven.
+
+let lookup: NameLookup = cfg.ldap.enabled ? new LdapNameLookup(cfg.ldap) : new NoNameLookup();
+/**
+ * Whether name lookup is actually returning data. The form only says "no such
+ * andrewID" when this is true — otherwise a lookup that silently returns nothing
+ * would tell every reviewer their own correct andrewID does not exist.
+ */
+let lookupWorks = false;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -87,7 +101,7 @@ async function handleSubmit(formId: string, req: Request): Promise<Response> {
     } catch { /* ignore */ }
   }
 
-  const { text, html } = renderBody({
+  const text = renderBody({
     form,
     values,
     names,
@@ -99,11 +113,10 @@ async function handleSubmit(formId: string, req: Request): Promise<Response> {
   try {
     await mailer.send({
       from: cfg.mailFrom,
-      to: recipients,
-      replyTo: recipients[0],
+      to: recipients.map((r) => r.email),
+      replyTo: recipients[0]?.email,
       subject: form.subject(values),
       text,
-      html,
     });
     submission.mail = "sent";
   } catch (err) {
@@ -113,7 +126,8 @@ async function handleSubmit(formId: string, req: Request): Promise<Response> {
   }
   await archive.save(submission);
 
-  return htmlResponse(renderThanks(form, recipients, mailOk));
+  // Show exactly what went out, to exactly whom.
+  return htmlResponse(renderThanks(form, recipients, mailOk, form.subject(values), text));
 }
 
 async function handler(req: Request, info: Deno.ServeHandlerInfo): Promise<Response> {
@@ -127,12 +141,14 @@ async function handler(req: Request, info: Deno.ServeHandlerInfo): Promise<Respo
       return Response.json({ name: null, error: "rate limited" }, { status: 429 });
     }
     const id = normalizeAndrewId(url.searchParams.get("id") ?? "");
-    if (!isAndrewId(id)) return Response.json({ name: null, enabled: cfg.ldap }, { status: 400 });
+    if (!isAndrewId(id)) {
+      return Response.json({ name: null, enabled: lookupWorks }, { status: 400 });
+    }
     try {
       // `enabled` lets the client tell "no such person" apart from "lookup is
-      // switched off" — without it a typo'd andrewID would look identical to a
+      // unavailable" — without it a typo'd andrewID would look identical to a
       // disabled lookup, and the hint could never warn about one.
-      return Response.json({ name: await lookup.name(id), enabled: cfg.ldap });
+      return Response.json({ name: await lookup.name(id), enabled: lookupWorks });
     } catch {
       return Response.json({ name: null, enabled: false });
     }
@@ -164,7 +180,30 @@ async function handler(req: Request, info: Deno.ServeHandlerInfo): Promise<Respo
   return htmlResponse(renderError(404, "Not found."), 404);
 }
 
+/**
+ * Confirm name lookup can actually read the directory before trusting it. An
+ * anonymous bind to CMU's LDAP succeeds but reads nothing, so "configured" is
+ * not the same as "working", and getting this wrong is user-visible: the form
+ * would tell everyone their correct andrewID does not exist.
+ */
+async function initLookup(): Promise<void> {
+  if (!cfg.ldap.enabled) return;
+  lookupWorks = await checkLookup(lookup, cfg.ldap.canary);
+  if (lookupWorks) {
+    console.log(`[ldap] name lookup enabled via ${cfg.ldap.url}`);
+    return;
+  }
+  lookup = new NoNameLookup();
+  console.warn(
+    `[ldap] DISABLED: ${cfg.ldap.url} did not resolve a name for the canary andrewID ` +
+      `"${cfg.ldap.canary}". An anonymous bind to CMU's directory can read nothing under ` +
+      `${cfg.ldap.base}; set PHDFORMS_LDAP_BIND_DN/_PW to a service account. ` +
+      `Names will not be shown; the forms work normally.`,
+  );
+}
+
 if (import.meta.main) {
+  await initLookup();
   console.log(`phd-prog-tools listening on :${cfg.port} (mail mode: ${cfg.mailMode})`);
   Deno.serve({ port: cfg.port }, handler);
 }
