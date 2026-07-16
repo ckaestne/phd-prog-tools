@@ -26,7 +26,6 @@ services:
       PHDFORMS_SMTP_PORT: "25"
       PHDFORMS_MAIL_FROM: S3D PhD Forms <noreply@cs.cmu.edu>
 
-      # Copied on every submission. Fill these in before going live, or those
-      # copies simply are not sent.
-      PHDFORMS_ADMINS_WRITING: ""
-      PHDFORMS_ADMINS_TA: ""
+      # Copied on every submission (comma-separated).
+      PHDFORMS_ADMINS_WRITING: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
+      PHDFORMS_ADMINS_TA: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
