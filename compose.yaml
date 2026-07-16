@@ -2,10 +2,9 @@ services:
   phd-prog-tools:
     build: .
     restart: unless-stopped
-    # Only nginx should reach this; it terminates TLS for
-    # phd-prog-tools.s3d.cmu.edu. Drop the 127.0.0.1 prefix to expose it directly.
-    ports:
-      - "127.0.0.1:8080:8080"
+    # Not published to the host: only Caddy reaches it, over the compose network.
+    expose:
+      - "8080"
     volumes:
       # Submissions and uploaded PDFs. This is the data that must be backed up,
       # and the only thing that must survive a rebuild.
@@ -26,6 +25,33 @@ services:
       PHDFORMS_SMTP_PORT: "25"
       PHDFORMS_MAIL_FROM: S3D PhD Forms <noreply@cs.cmu.edu>
 
-      # Copied on every submission (comma-separated).
+      # Copied on every submission.
       PHDFORMS_ADMINS_WRITING: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
       PHDFORMS_ADMINS_TA: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
+
+      # Uncomment to redirect all mail to one inbox while testing.
+      # PHDFORMS_TEST_REDIRECT: you@andrew.cmu.edu
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and ACME state. MUST persist: without it, every restart
+      # re-requests a certificate and quickly hits Let's Encrypt rate limits.
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      # Override for local testing, e.g. SITE_ADDRESS=:80 for plain HTTP.
+      SITE_ADDRESS: ${SITE_ADDRESS:-phd-prog-tools.s3d.cmu.edu}
+      ACME_EMAIL: ${ACME_EMAIL:-aroudebu@andrew.cmu.edu}
+    depends_on:
+      - phd-prog-tools
+
+volumes:
+  caddy_data:
+  caddy_config:

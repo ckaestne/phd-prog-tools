@@ -1,0 +1,14 @@
+# Caddy terminates TLS and proxies to the app. For the production hostname it
+# automatically obtains and renews a Let's Encrypt certificate and redirects
+# http -> https; no cert files to manage.
+#
+# SITE_ADDRESS defaults to the production domain. Override it for local testing
+# (e.g. SITE_ADDRESS=:80 serves plain HTTP and skips certificate issuance).
+
+{
+	email {$ACME_EMAIL:aroudebu@andrew.cmu.edu}
+}
+
+{$SITE_ADDRESS:phd-prog-tools.s3d.cmu.edu} {
+	reverse_proxy phd-prog-tools:8080
+}

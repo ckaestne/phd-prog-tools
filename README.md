@@ -43,9 +43,17 @@ Or with Docker — `./data` on the host holds everything that must be backed up:
 docker compose up -d --build
 ```
 
-The container starts as root only long enough to match `/data` to the ownership of the host
-directory you mounted, then drops to an unprivileged user; the server itself never runs as root.
-Files in `./data` end up owned by you, not by some uid you would need `sudo` to read.
+Compose runs two containers: the app, and a **Caddy** reverse proxy on ports 80 and 443 that
+terminates TLS (see [Deployment](#deployment)). The app is not published to the host — only Caddy
+reaches it. The app container starts as root only long enough to match `/data` to the ownership of
+the host directory you mounted, then drops to an unprivileged user; the server itself never runs as
+root, and files in `./data` end up owned by you, not by some uid you would need `sudo` to read.
+
+For local work without certificates, serve plain HTTP on port 80:
+
+```sh
+SITE_ADDRESS=:80 docker compose up -d --build   # http://localhost, no TLS
+```
 
 In `dev` mail mode nothing is sent: each message is written to `data/outbox/*.eml`, which opens in
 Thunderbird or Mail.app and renders exactly as recipients will see it.
@@ -131,8 +139,19 @@ implementation if it is ever wanted.
 
 ## Deployment
 
-Runs at `https://phd-prog-tools.s3d.cmu.edu` on a CMU VM. `compose.yaml` binds to `127.0.0.1:8080`,
-expecting nginx in front for TLS.
+Runs at `https://phd-prog-tools.s3d.cmu.edu` on a CMU VM. The bundled Caddy proxy handles HTTPS: on
+first start it obtains a Let's Encrypt certificate for the hostname and renews it automatically,
+with no cert files to manage. For that to work:
+
+- The VM must be reachable from the internet on **ports 80 and 443**, and
+  `phd-prog-tools.s3d.cmu.edu` must resolve to it — Let's Encrypt validates over both.
+- The certificate and ACME state live in the `caddy_data` Docker volume. It must persist across
+  restarts, or Caddy re-requests a certificate each time and hits Let's Encrypt's rate limits.
+  `docker
+  compose down` **without** `-v` keeps it; `down -v` wipes it.
+- The proxy hostname and ACME contact are the `SITE_ADDRESS` / `ACME_EMAIL` env vars, defaulting to
+  the production values in `compose.yaml`. If CMU blocks inbound 80/443 or issues its own
+  certificate, swap the Caddy service for one that mounts a cert file — the app is unchanged.
 
 `./data` is gitignored and holds student evaluations — **it must never be committed**, and it is
 what needs backing up.
