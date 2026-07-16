@@ -7,31 +7,26 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      # Submissions, uploaded PDFs and the dev outbox. This is the data that
-      # must be backed up, and the only thing that must survive a rebuild.
+      # Submissions and uploaded PDFs. This is the data that must be backed up,
+      # and the only thing that must survive a rebuild.
       - ./data:/data
     environment:
       PHDFORMS_BASE_URL: https://phd-prog-tools.s3d.cmu.edu
 
       # dev  -> writes .eml files to /data/outbox and sends nothing
-      # smtp -> really sends (needs SMTP_HOST/_USER/_PASS; see README)
-      PHDFORMS_MAIL_MODE: dev
+      # smtp -> really sends
+      PHDFORMS_MAIL_MODE: smtp
 
-      # The display name is free, but the address must be the account that
-      # authenticates below: Gmail rewrites anything else unless it has been
-      # verified there as a "Send mail as" alias.
-      PHDFORMS_MAIL_FROM: S3D PhD Forms <someone@andrew.cmu.edu>
+      # CMU's relay authorizes by source IP, so there are no credentials — no
+      # SMTP_USER/_PASS. The container's outbound traffic is NAT'd through the
+      # host, so the VM's (authorized) IP is what the relay sees; this holds for
+      # the default bridge network but would break under `network_mode: host`
+      # only if the host itself is not authorized.
+      PHDFORMS_SMTP_HOST: relay.andrew.cmu.edu
+      PHDFORMS_SMTP_PORT: "25"
+      PHDFORMS_MAIL_FROM: S3D PhD Forms <noreply@cs.cmu.edu>
 
-      # Copied on every submission. Fill these in before going live.
+      # Copied on every submission. Fill these in before going live, or those
+      # copies simply are not sent.
       PHDFORMS_ADMINS_WRITING: ""
       PHDFORMS_ADMINS_TA: ""
-
-      # CMU mail is Google Workspace. smtp.andrew.cmu.edu works too, and takes
-      # Andrew credentials directly if App Passwords turn out to be blocked.
-      PHDFORMS_SMTP_HOST: smtp.gmail.com
-      PHDFORMS_SMTP_PORT: "587"
-
-    # Credentials live here, not above, so they stay out of git. Copy
-    # .env.example to .env and fill it in.
-    env_file:
-      - .env

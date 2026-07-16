@@ -7,3 +7,6 @@
 
 # Holds the SMTP password.
 .env
+
+# Python bytecode from scripts/
+__pycache__/

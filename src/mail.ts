@@ -49,15 +49,10 @@ export class DevMailer implements Mailer {
 }
 
 /**
- * Sends over SMTP. CMU mail is Google Workspace, so in practice this is
- * smtp.gmail.com:587 authenticating as a real account — but nothing here is
- * Gmail-specific, and smtp.andrew.cmu.edu (CMU's own submission server) works
- * the same way.
- *
- * Note that Gmail rewrites the From *address* to the authenticated account
- * unless it has been verified there as a "Send mail as" alias. The display name
- * is free, so `PHDFORMS_MAIL_FROM="S3D PhD Forms <someone@andrew.cmu.edu>"`
- * reads correctly; an unrelated address will simply not survive.
+ * Sends over SMTP. In production this is relay.andrew.cmu.edu:25, which
+ * authorizes by source IP and so takes no credentials — SMTP_USER is left unset
+ * and no auth is attempted. The same code also handles an authenticated relay
+ * (set SMTP_USER/_PASS) and a local test server such as MailHog.
  */
 export class SmtpMailer implements Mailer {
   constructor(private cfg: Config) {}
@@ -71,8 +66,9 @@ export class SmtpMailer implements Mailer {
       host,
       port,
       secure,
-      // Never put credentials on the wire in the clear. Without a username
-      // (a local test server such as MailHog) plain SMTP is fine.
+      // Upgrade to TLS opportunistically (STARTTLS), and require it whenever we
+      // are authenticating so a password never crosses the wire in the clear.
+      // The IP-authorized relay has no password, so opportunistic is enough.
       requireTLS: !!user && !secure,
       auth: user ? { user, pass } : undefined,
     });
@@ -98,13 +94,14 @@ function addressOf(from: string): string {
 export function createMailer(cfg: Config): Mailer {
   if (cfg.mailMode !== "smtp") return new DevMailer(cfg.dataDir);
 
-  // Gmail silently replaces a From address that is not the authenticated
-  // account, which is confusing to debug after the fact — say so up front.
+  // An authenticated relay (e.g. Gmail) often rewrites a From address that is
+  // not the account it authenticated as, which is confusing to debug after the
+  // fact. The IP-authorized CMU relay has no user, so this never fires there.
   if (cfg.smtp.user && addressOf(cfg.mailFrom).toLowerCase() !== cfg.smtp.user.toLowerCase()) {
     console.warn(
       `[mail] MAIL_FROM address (${addressOf(cfg.mailFrom)}) is not the SMTP account ` +
-        `(${cfg.smtp.user}). Gmail will rewrite it unless it is a verified "Send mail as" ` +
-        `alias. The display name is free; the address usually is not.`,
+        `(${cfg.smtp.user}); some relays rewrite the From to the authenticated account. ` +
+        `The display name is free; the address may not be.`,
     );
   }
   return new SmtpMailer(cfg);
