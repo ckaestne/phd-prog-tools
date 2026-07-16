@@ -15,7 +15,16 @@ export interface Config {
   adminsTa: string[];
   smtp: { host: string; port: number; user: string; pass: string };
   maxPdfBytes: number;
+  /**
+   * When set, every message goes only to this address instead of its real
+   * recipients — for smoke-testing delivery without mailing real students and
+   * advisors. Empty means normal delivery.
+   */
+  testRedirect: string;
 }
+
+/** Where `--test` sends mail when no PHDFORMS_TEST_REDIRECT is given. */
+const DEFAULT_TEST_REDIRECT = "ckaestne@andrew.cmu.edu";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -39,13 +48,20 @@ function intVar(
   return n;
 }
 
-export function loadConfig(env = Deno.env.toObject()): Config {
+export function loadConfig(env = Deno.env.toObject(), args: string[] = []): Config {
   const problems: string[] = [];
   const get = (key: string) => env[`PHDFORMS_${key}`] ?? "";
 
   const mailModeRaw = get("MAIL_MODE") || "dev";
   if (mailModeRaw !== "dev" && mailModeRaw !== "smtp") {
     problems.push(`MAIL_MODE: expected "dev" or "smtp", got "${mailModeRaw}"`);
+  }
+
+  // `--test` (or PHDFORMS_TEST_REDIRECT=addr) redirects all mail to one inbox.
+  const testRedirect = get("TEST_REDIRECT") ||
+    (args.includes("--test") ? DEFAULT_TEST_REDIRECT : "");
+  if (testRedirect && !EMAIL.test(testRedirect)) {
+    problems.push(`TEST_REDIRECT: "${testRedirect}" is not an email address`);
   }
 
   const mailFrom = get("MAIL_FROM") || "S3D PhD Forms <no-reply@s3d.cmu.edu>";
@@ -67,6 +83,7 @@ export function loadConfig(env = Deno.env.toObject()): Config {
       pass: get("SMTP_PASS"),
     },
     maxPdfBytes: intVar(get("MAX_PDF_BYTES"), 30 * 1024 * 1024, "MAX_PDF_BYTES", problems),
+    testRedirect,
   };
 
   if (cfg.mailMode === "smtp" && !cfg.smtp.host) {

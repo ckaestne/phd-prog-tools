@@ -100,6 +100,20 @@ PHDFORMS_MAIL_MODE=smtp PHDFORMS_SMTP_HOST=localhost PHDFORMS_SMTP_PORT=1025 den
 # watch it arrive at http://localhost:8025
 ```
 
+### Test mode
+
+`--test` (or `PHDFORMS_TEST_REDIRECT=<address>`) sends **real** mail through the relay but redirects
+every message to one inbox instead of the real recipients — for confirming end-to-end delivery
+without mailing students and advisors. The subject is prefixed `[TEST]` and the body lists who each
+message would have gone to, so routing is still verifiable.
+
+```sh
+deno task dev --test                      # redirects to the built-in default address
+PHDFORMS_TEST_REDIRECT=you@andrew.cmu.edu deno task start   # or choose the inbox
+```
+
+In Docker, add `PHDFORMS_TEST_REDIRECT` to `compose.yaml`. Remove it to go live.
+
 ## Why there is no name lookup
 
 The app shows andrewIDs and addresses, never people's names, and both forms link to

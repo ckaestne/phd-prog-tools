@@ -16,6 +16,8 @@ export interface Submission {
   values: Values;
   /** Addresses with the role each person was mailed in. */
   recipients: Recipient[];
+  /** Set only in test mode: the single inbox all mail was redirected to. */
+  testRedirect?: string;
   upload: { uuid: string; filename: string; bytes: number } | null;
   mail: string;
 }

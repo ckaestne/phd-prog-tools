@@ -6,7 +6,7 @@ import { createMailer, renderBody } from "./src/mail.ts";
 import { parse, validate } from "./src/submit.ts";
 import { renderError, renderForm, renderIndex, renderThanks } from "./src/render.ts";
 
-const cfg = loadConfig();
+const cfg = loadConfig(Deno.env.toObject(), Deno.args);
 const archive = new Archive(cfg.dataDir);
 const mailer = createMailer(cfg);
 
@@ -44,20 +44,31 @@ async function handleSubmit(formId: string, req: Request): Promise<Response> {
     values,
     recipients,
     upload: uploadRecord,
+    testRedirect: cfg.testRedirect || undefined,
     mail: "pending",
   };
   // Archive before sending: a crash mid-send must not lose the evaluation.
   await archive.save(submission);
 
-  const text = renderBody({ form, values, uploadUrl, baseUrl: cfg.baseUrl });
+  let text = renderBody({ form, values, uploadUrl, baseUrl: cfg.baseUrl });
+
+  // In test mode nothing reaches the real recipients: everything is redirected
+  // to one inbox, and a banner records who it would have gone to so routing is
+  // still verifiable.
+  const to = cfg.testRedirect ? [cfg.testRedirect] : recipients.map((r) => r.email);
+  if (cfg.testRedirect) {
+    const would = recipients.map((r) => `  - ${r.email} (${r.role})`).join("\n");
+    text = `*** TEST MODE — redirected to ${cfg.testRedirect} ***\n` +
+      `In normal operation this would have been sent to:\n${would}\n\n${text}`;
+  }
 
   let mailOk = true;
   try {
     await mailer.send({
       from: cfg.mailFrom,
-      to: recipients.map((r) => r.email),
+      to,
       replyTo: recipients[0]?.email,
-      subject: form.subject(values),
+      subject: cfg.testRedirect ? `[TEST] ${form.subject(values)}` : form.subject(values),
       text,
     });
     submission.mail = "sent";
@@ -69,7 +80,9 @@ async function handleSubmit(formId: string, req: Request): Promise<Response> {
   await archive.save(submission);
 
   // Show exactly what went out, to exactly whom.
-  return htmlResponse(renderThanks(form, recipients, mailOk, form.subject(values), text));
+  return htmlResponse(
+    renderThanks(form, recipients, mailOk, form.subject(values), text, cfg.testRedirect),
+  );
 }
 
 async function handler(req: Request): Promise<Response> {
@@ -104,6 +117,9 @@ async function handler(req: Request): Promise<Response> {
 }
 
 if (import.meta.main) {
+  if (cfg.testRedirect) {
+    console.warn(`[test] TEST MODE — all mail is redirected to ${cfg.testRedirect}`);
+  }
   console.log(`phd-prog-tools listening on :${cfg.port} (mail mode: ${cfg.mailMode})`);
   Deno.serve({ port: cfg.port }, handler);
 }

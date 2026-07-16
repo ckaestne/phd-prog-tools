@@ -376,10 +376,20 @@ export function renderThanks(
   mailOk: boolean,
   subject: string,
   messageText: string,
+  testRedirect = "",
 ): string {
+  const testBanner = testRedirect
+    ? html`
+      <div class="notification is-warning">
+        <strong>Test mode.</strong> Nothing was sent to the recipients below — the message went only to
+        <code>${testRedirect}</code>.
+      </div>
+    `
+    : "";
+
   const body = html`
     <h1 class="title">${mailOk ? "Thank you" : "Recorded, but not sent"}</h1>
-    ${mailOk
+    ${testBanner} ${mailOk
       ? html`
         <div class="notification is-success">
           Your ${form.title.toLowerCase()} was recorded and emailed to the people below.
@@ -393,7 +403,9 @@ export function renderThanks(
           people below.
         </div>
       `}
-    <h2 class="title is-5">${mailOk ? "Sent to" : "Intended recipients"}</h2>
+    <h2 class="title is-5">${mailOk
+      ? (testRedirect ? "Would have been sent to" : "Sent to")
+      : "Intended recipients"}</h2>
     ${recipientList(recipients)}
     <h2 class="title is-5">${mailOk ? "The message that was sent" : "The message"}</h2>
     <div class="box">
