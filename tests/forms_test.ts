@@ -1,10 +1,11 @@
 import { assertEquals } from "@std/assert";
-import { dedupeRecipients, taForm, writingForm } from "../src/forms.ts";
+import { dedupeRecipients, forms, practicumForm, taForm, writingForm } from "../src/forms.ts";
 import type { Config } from "../src/config.ts";
 
 const cfg = {
   adminsWriting: ["writing-admin@cs.cmu.edu"],
   adminsTa: ["ta-admin@s3d.cmu.edu"],
+  adminsPracticum: ["practicum-admin@s3d.cmu.edu"],
 } as Config;
 
 Deno.test("writing form mails reviewer, author and admins, each with a role", () => {
@@ -93,7 +94,7 @@ Deno.test("a repeated role is not listed twice for the same person", () => {
 });
 
 Deno.test("every field id is unique within a form", () => {
-  for (const form of [writingForm, taForm]) {
+  for (const form of Object.values(forms)) {
     const ids = form.sections.flatMap((s) => s.fields).map((f) => f.id);
     assertEquals(new Set(ids).size, ids.length, `${form.id} has duplicate field ids`);
   }
@@ -111,4 +112,36 @@ Deno.test("the pass vote is the very last thing on the writing form, after the P
   const fields = writingForm.sections.flatMap((s) => s.fields);
   assertEquals(fields[fields.length - 1].id, "passVote");
   assertEquals(fields[fields.length - 2].kind, "pdf");
+});
+
+Deno.test("practicum form mails approver, student and admins, each with a role", () => {
+  assertEquals(
+    practicumForm.recipients(
+      { approverId: "kaestner", studentId: "jdoe", approve: "yes" },
+      cfg,
+    ),
+    [
+      { email: "kaestner@andrew.cmu.edu", role: "approver" },
+      { email: "jdoe@andrew.cmu.edu", role: "student" },
+      { email: "practicum-admin@s3d.cmu.edu", role: "program administrator" },
+    ],
+  );
+});
+
+Deno.test("practicum subject reflects the approve/reject decision", () => {
+  const values = {
+    approverId: "kaestner",
+    studentId: "jdoe",
+    practicumTitle: "A talk on flaky tests",
+    practicumKind: "talk",
+    approve: "yes",
+  };
+  assertEquals(
+    practicumForm.subject(values),
+    "[Practicum Approval] A talk on flaky tests — jdoe (approved)",
+  );
+  assertEquals(
+    practicumForm.subject({ ...values, approve: "no" }),
+    "[Practicum Approval] A talk on flaky tests — jdoe (not approved)",
+  );
 });

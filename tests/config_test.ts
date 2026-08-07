@@ -1,7 +1,11 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { loadConfig } from "../src/config.ts";
 
-const base = { PHDFORMS_ADMINS_WRITING: "w@cs.cmu.edu", PHDFORMS_ADMINS_TA: "t@s3d.cmu.edu" };
+const base = {
+  PHDFORMS_ADMINS_WRITING: "w@cs.cmu.edu",
+  PHDFORMS_ADMINS_TA: "t@s3d.cmu.edu",
+  PHDFORMS_ADMINS_PRACTICUM: "p@s3d.cmu.edu",
+};
 
 Deno.test("test mode is off by default", () => {
   assertEquals(loadConfig(base, []).testRedirect, "");

@@ -106,7 +106,7 @@ async function handler(req: Request): Promise<Response> {
     return await serveFile(req, `.${path}`);
   }
 
-  const formMatch = path.match(/^\/(writing|ta)$/);
+  const formMatch = path.match(/^\/(writing|ta|practicum-se)$/);
   if (formMatch) {
     const form = forms[formMatch[1]];
     if (req.method === "GET") return htmlResponse(renderForm(form, {}, {}));

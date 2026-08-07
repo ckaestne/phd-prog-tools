@@ -28,6 +28,7 @@ services:
       # Copied on every submission.
       PHDFORMS_ADMINS_WRITING: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
       PHDFORMS_ADMINS_TA: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
+      PHDFORMS_ADMINS_PRACTICUM: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
 
       # Uncomment to redirect all mail to one inbox while testing.
       # PHDFORMS_TEST_REDIRECT: you@andrew.cmu.edu

@@ -1,17 +1,18 @@
 # PhD Program Forms
 
-Two evaluation forms for the CMU S3D PhD programs — a **Writing Review Form** (`/writing`) and a
-**Faculty TA Evaluation Form** (`/ta`) — replacing the equivalent Google Forms.
+Three evaluation forms for the CMU S3D PhD programs — a **Writing Review Form** (`/writing`), a
+**Faculty TA Evaluation Form** (`/ta`), and a **Practicum approval (SE)** form (`/practicum-se`) —
+replacing the equivalent Google Forms.
 
 The point of this app is the one thing Google Forms cannot do: **send each submission to everyone
 who needs it**, not just to a spreadsheet.
 
-|                            | Writing          | TA                 |
-| -------------------------- | ---------------- | ------------------ |
-| Evaluator filling the form | yes (_reviewer_) | yes (_instructor_) |
-| Student being evaluated    | yes (_author_)   | yes (_student_)    |
-| Student's advisor(s)       | —                | yes (_advisor_)    |
-| Program administrators     | yes              | yes                |
+|                            | Writing          | TA                 | Practicum (SE)   |
+| -------------------------- | ---------------- | ------------------ | ---------------- |
+| Evaluator filling the form | yes (_reviewer_) | yes (_instructor_) | yes (_approver_) |
+| Student being evaluated    | yes (_author_)   | yes (_student_)    | yes (_student_)  |
+| Student's advisor(s)       | —                | yes (_advisor_)    | —                |
+| Program administrators     | yes              | yes                | yes              |
 
 After submitting, the confirmation page lists every recipient with their role and shows the exact
 message that was sent. Every submission is also archived as a JSON file, so a lost email is never a
@@ -72,6 +73,7 @@ recipient later. The deployment values live in `compose.yaml`.
 | `PHDFORMS_MAIL_FROM`           | `S3D PhD Forms <no-reply@s3d.cmu.edu>` |                                                  |
 | `PHDFORMS_ADMINS_WRITING`      | _(none)_                               | Comma-separated; copied on writing reviews       |
 | `PHDFORMS_ADMINS_TA`           | _(none)_                               | Comma-separated; copied on TA evaluations        |
+| `PHDFORMS_ADMINS_PRACTICUM`    | _(none)_                               | Comma-separated; copied on practicum approvals   |
 | `PHDFORMS_MAX_PDF_BYTES`       | `31457280` (30 MB)                     |                                                  |
 | `PHDFORMS_SMTP_HOST` / `_PORT` | —                                      | Required when `MAIL_MODE=smtp`                   |
 | `PHDFORMS_SMTP_USER` / `_PASS` | _(none)_                               | Only for an authenticated relay; unset = no auth |
@@ -184,7 +186,7 @@ what needs backing up.
 
 ## Open question
 
-- The admin address lists for each form (`PHDFORMS_ADMINS_WRITING` / `_TA`) are still empty. Until
-  they are set, submissions only reach the people named on the form.
+- The admin address lists for each form (`PHDFORMS_ADMINS_WRITING` / `_TA` / `_PRACTICUM`) are
+  still empty. Until they are set, submissions only reach the people named on the form.
 
 `docs/writing-form.pdf` is the wording source of truth for the writing form.

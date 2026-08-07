@@ -66,12 +66,23 @@ export interface Recipient {
   role: string;
 }
 
+/**
+ * Optional content rendered above the form fields. Everything here is data, so
+ * the renderer stays the only place that knows how to turn it into HTML.
+ */
+export interface Preamble {
+  link?: { href: string; label: string };
+  lead?: string;
+  bullets?: string[];
+}
+
 export interface FormDef {
   id: string;
   title: string;
   intro: string;
   /** Plain-language list of who receives a submission; shown next to Submit. */
   audience: string[];
+  preamble?: Preamble;
   sections: Section[];
   subject: (v: Values) => string;
   recipients: (v: Values, cfg: Config) => Recipient[];
@@ -405,7 +416,112 @@ export const taForm: FormDef = {
     ]),
 };
 
+// -------------------------------------------------------------- practicum ---
+
+export const APPROVE_OPTIONS = ["yes", "no"];
+export const PRACTICUM_KINDS = ["written report", "talk"];
+
+export const practicumForm: FormDef = {
+  id: "practicum-se",
+  title: "Practicum approval (SE)",
+  intro:
+    `As the approver of a student's SE practicum, please fill out this form after reviewing the
+     student's written report or attending their talk. A copy is sent to the student, to you, and
+     to the program administrators.`,
+  audience: [
+    "You, as the approver",
+    "The student being evaluated",
+    "The program administrators",
+  ],
+  preamble: {
+    link: {
+      href:
+        "https://docs.google.com/document/d/1qjyGz10ngX9Gacarjsgn3QVYh5Q8xtMJp3PkGpnwH2s/edit?tab=t.0",
+      label: "Practicum Guidance and Evaluation",
+    },
+    lead:
+      "The practicum (talk or report) is evaluated with the following rubric. All rubric items " +
+      "are assessed on a pass/fail scale. To pass the practicum, all rubric items must be passed.",
+    bullets: [
+      "The talk provides sufficient context to be understandable to the broad software engineering audience in SSSG.",
+      "A concrete issue is discussed.",
+      "The discussion is grounded in a specific experience of the author.",
+      "The discussion is placed in the context of software engineering, established ideas/theory/literature.",
+      "The talk reflects on the experience and discusses takeaways for other software engineers.",
+      "Interpretation is clearly separated from observations, but grounded in them.",
+      "The discussion goes beyond superficial statements and mere truisms (e.g., “testing is useful”) and engages with the specific issue.",
+    ],
+  },
+  sections: [
+    {
+      title: "Practicum",
+      fields: [
+        {
+          kind: "andrewid",
+          id: "approverId",
+          label: "Your andrewID",
+          required: true,
+          row: "who",
+          help: "A copy of this approval is sent to you.",
+        },
+        {
+          kind: "andrewid",
+          id: "studentId",
+          label: "Student andrewID",
+          required: true,
+          row: "who",
+          help: "The student being evaluated, who also receives a copy.",
+        },
+        {
+          kind: "text",
+          id: "practicumTitle",
+          label: "Practicum title",
+          required: true,
+          maxLength: 300,
+        },
+        {
+          kind: "radio",
+          id: "practicumKind",
+          label: "Practicum format",
+          required: true,
+          options: PRACTICUM_KINDS,
+        },
+      ],
+    },
+    {
+      title: "Evaluation",
+      fields: [
+        {
+          kind: "paragraph",
+          id: "feedback",
+          label: "Feedback",
+          rows: 6,
+          maxLength: 5000,
+        },
+        {
+          kind: "radio",
+          id: "approve",
+          label: "Do you approve the practicum?",
+          required: true,
+          options: APPROVE_OPTIONS,
+        },
+      ],
+    },
+  ],
+  subject: (v) =>
+    `[Practicum Approval] ${v.practicumTitle} — ${v.studentId} (${
+      v.approve === "yes" ? "approved" : "not approved"
+    })`,
+  recipients: (v, cfg) =>
+    dedupeRecipients([
+      ...people(v, ["approverId"], "approver"),
+      ...people(v, ["studentId"], "student"),
+      ...cfg.adminsPracticum.map((email) => ({ email, role: "program administrator" })),
+    ]),
+};
+
 export const forms: Record<string, FormDef> = {
   writing: writingForm,
   ta: taForm,
+  "practicum-se": practicumForm,
 };
