@@ -3,7 +3,7 @@
  * use raw() only for markup we authored ourselves.
  */
 
-import type { Field, FormDef, Recipient, Section, Values } from "./forms.ts";
+import type { Field, FormDef, Preamble, Recipient, Section, Values } from "./forms.ts";
 
 class Raw {
   constructor(readonly value: string) {}
@@ -320,6 +320,34 @@ function audienceNotice(form: FormDef): Raw {
   `;
 }
 
+function renderPreamble(p: Preamble): Raw {
+  return html`
+    <div class="content">
+      ${p.link
+        ? html`
+          <p>
+            <a href="${p.link.href}" target="_blank" rel="noopener">${p.link.label}</a>
+          </p>
+        `
+        : ""}
+      ${p.lead
+        ? html`
+          <p>${p.lead}</p>
+        `
+        : ""}
+      ${p.bullets && p.bullets.length > 0
+        ? html`
+          <ul>${p.bullets.map((b) =>
+            html`
+              <li>${b}</li>
+            `
+          )}</ul>
+        `
+        : ""}
+    </div>
+  `;
+}
+
 export function renderForm(form: FormDef, values: Values, errors: Errors): string {
   const summary = Object.keys(errors).length > 0
     ? html`
@@ -344,7 +372,7 @@ export function renderForm(form: FormDef, values: Values, errors: Errors): strin
     <h1 class="title">${form.title}</h1>
     <p class="subtitle is-6">Carnegie Mellon University · S3D PhD Programs</p>
     <div class="content">${form.intro.split("\n").map((l) => l.trim()).join(" ")}</div>
-    ${directoryNote} ${summary}
+    ${form.preamble ? renderPreamble(form.preamble) : ""} ${directoryNote} ${summary}
     <form method="post" enctype="multipart/form-data" novalidate>
       ${form.sections.map((s) => renderSection(s, values, errors))} ${audienceNotice(form)}
       <button class="button is-link is-medium" type="submit">Send</button>
@@ -428,6 +456,7 @@ export function renderIndex(): string {
       <ul>
         <li><a href="/writing">Writing Review Form</a></li>
         <li><a href="/ta">Faculty TA Evaluation Form</a></li>
+        <li><a href="/practicum-se">Practicum approval (SE)</a></li>
       </ul>
     </div>
   `;
