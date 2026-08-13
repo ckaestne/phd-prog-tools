@@ -2,11 +2,7 @@ import { assertEquals } from "@std/assert";
 import { dedupeRecipients, forms, practicumForm, taForm, writingForm } from "../src/forms.ts";
 import type { Config } from "../src/config.ts";
 
-const cfg = {
-  adminsWriting: ["writing-admin@cs.cmu.edu"],
-  adminsTa: ["ta-admin@s3d.cmu.edu"],
-  adminsPracticum: ["practicum-admin@s3d.cmu.edu"],
-} as Config;
+const cfg = { admins: ["admin@s3d.cmu.edu"] } as Config;
 
 Deno.test("writing form mails reviewer, author and admins, each with a role", () => {
   assertEquals(
@@ -14,7 +10,7 @@ Deno.test("writing form mails reviewer, author and admins, each with a role", ()
     [
       { email: "kaestner@andrew.cmu.edu", role: "reviewer" },
       { email: "jdoe@andrew.cmu.edu", role: "author" },
-      { email: "writing-admin@cs.cmu.edu", role: "program administrator" },
+      { email: "admin@s3d.cmu.edu", role: "program administrator" },
     ],
   );
 });
@@ -26,7 +22,7 @@ Deno.test("TA form mails instructor, student, advisor and admins", () => {
       { email: "prof@andrew.cmu.edu", role: "instructor" },
       { email: "jdoe@andrew.cmu.edu", role: "student" },
       { email: "kaestner@andrew.cmu.edu", role: "advisor" },
-      { email: "ta-admin@s3d.cmu.edu", role: "program administrator" },
+      { email: "admin@s3d.cmu.edu", role: "program administrator" },
     ],
   );
 });
@@ -63,7 +59,7 @@ Deno.test("someone who is both instructor and advisor is mailed once, with both 
     [
       { email: "kaestner@andrew.cmu.edu", role: "instructor, advisor" },
       { email: "jdoe@andrew.cmu.edu", role: "student" },
-      { email: "ta-admin@s3d.cmu.edu", role: "program administrator" },
+      { email: "admin@s3d.cmu.edu", role: "program administrator" },
     ],
   );
 });
@@ -123,7 +119,7 @@ Deno.test("practicum form mails approver, student and admins, each with a role",
     [
       { email: "kaestner@andrew.cmu.edu", role: "approver" },
       { email: "jdoe@andrew.cmu.edu", role: "student" },
-      { email: "practicum-admin@s3d.cmu.edu", role: "program administrator" },
+      { email: "admin@s3d.cmu.edu", role: "program administrator" },
     ],
   );
 });

@@ -11,9 +11,8 @@ export interface Config {
   dataDir: string;
   mailMode: MailMode;
   mailFrom: string;
-  adminsWriting: string[];
-  adminsTa: string[];
-  adminsPracticum: string[];
+  /** Copied on every submission of every form. */
+  admins: string[];
   smtp: { host: string; port: number; user: string; pass: string };
   maxPdfBytes: number;
   /**
@@ -66,9 +65,7 @@ export function loadConfig(env = Deno.env.toObject(), args: string[] = []): Conf
   }
 
   const mailFrom = get("MAIL_FROM") || "S3D PhD Forms <no-reply@s3d.cmu.edu>";
-  const adminsWriting = addressList(get("ADMINS_WRITING"), "ADMINS_WRITING", problems);
-  const adminsTa = addressList(get("ADMINS_TA"), "ADMINS_TA", problems);
-  const adminsPracticum = addressList(get("ADMINS_PRACTICUM"), "ADMINS_PRACTICUM", problems);
+  const admins = addressList(get("ADMINS"), "ADMINS", problems);
 
   const cfg: Config = {
     port: intVar(get("PORT"), 8080, "PORT", problems),
@@ -76,9 +73,7 @@ export function loadConfig(env = Deno.env.toObject(), args: string[] = []): Conf
     dataDir: get("DATA_DIR") || "data",
     mailMode: mailModeRaw as MailMode,
     mailFrom,
-    adminsWriting,
-    adminsTa,
-    adminsPracticum,
+    admins,
     smtp: {
       host: get("SMTP_HOST"),
       port: intVar(get("SMTP_PORT"), 587, "SMTP_PORT", problems),

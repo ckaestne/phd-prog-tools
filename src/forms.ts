@@ -261,7 +261,7 @@ export const writingForm: FormDef = {
     dedupeRecipients([
       ...people(v, ["reviewerId"], "reviewer"),
       ...people(v, ["studentId"], "author"),
-      ...cfg.adminsWriting.map((email) => ({ email, role: "program administrator" })),
+      ...cfg.admins.map((email) => ({ email, role: "program administrator" })),
     ]),
 };
 
@@ -412,7 +412,7 @@ export const taForm: FormDef = {
       ...people(v, ["instructorId"], "instructor"),
       ...people(v, ["studentId"], "student"),
       ...people(v, ADVISOR_IDS, "advisor"),
-      ...cfg.adminsTa.map((email) => ({ email, role: "program administrator" })),
+      ...cfg.admins.map((email) => ({ email, role: "program administrator" })),
     ]),
 };
 
@@ -516,7 +516,7 @@ export const practicumForm: FormDef = {
     dedupeRecipients([
       ...people(v, ["approverId"], "approver"),
       ...people(v, ["studentId"], "student"),
-      ...cfg.adminsPracticum.map((email) => ({ email, role: "program administrator" })),
+      ...cfg.admins.map((email) => ({ email, role: "program administrator" })),
     ]),
 };
 

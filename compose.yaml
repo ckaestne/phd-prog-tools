@@ -25,10 +25,8 @@ services:
       PHDFORMS_SMTP_PORT: "25"
       PHDFORMS_MAIL_FROM: S3D PhD Forms <noreply@cs.cmu.edu>
 
-      # Copied on every submission.
-      PHDFORMS_ADMINS_WRITING: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
-      PHDFORMS_ADMINS_TA: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
-      PHDFORMS_ADMINS_PRACTICUM: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
+      # Copied on every submission of every form.
+      PHDFORMS_ADMINS: aroudebu@andrew.cmu.edu,cherold@andrew.cmu.edu
 
       # Uncomment to redirect all mail to one inbox while testing.
       # PHDFORMS_TEST_REDIRECT: you@andrew.cmu.edu
