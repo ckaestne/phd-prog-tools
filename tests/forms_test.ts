@@ -53,6 +53,24 @@ Deno.test("blank optional advisors are skipped, not mailed", () => {
   assertEquals(to.length, 4);
 });
 
+Deno.test("TA form instructor and advisors may be external email addresses", () => {
+  assertEquals(
+    taForm.recipients({
+      instructorId: "prof@example.com",
+      studentId: "jdoe",
+      advisorId: "kaestner",
+      advisorId2: "coadvisor@uni.edu",
+    }, cfg),
+    [
+      { email: "prof@example.com", role: "instructor" },
+      { email: "jdoe@andrew.cmu.edu", role: "student" },
+      { email: "kaestner@andrew.cmu.edu", role: "advisor" },
+      { email: "coadvisor@uni.edu", role: "advisor" },
+      { email: "admin@s3d.cmu.edu", role: "program administrator" },
+    ],
+  );
+});
+
 Deno.test("someone who is both instructor and advisor is mailed once, with both roles", () => {
   assertEquals(
     taForm.recipients({ instructorId: "kaestner", studentId: "jdoe", advisorId: "kaestner" }, cfg),

@@ -119,6 +119,7 @@ export interface BodyContext {
 function display(field: { kind: string; id: string }, ctx: BodyContext): string {
   const v = ctx.values[field.id] ?? "";
   if (field.kind === "andrewid" && v) return `${v}@andrew.cmu.edu`;
+  if (field.kind === "person" && v) return v.includes("@") ? v : `${v}@andrew.cmu.edu`;
   return v;
 }
 

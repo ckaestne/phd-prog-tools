@@ -125,6 +125,22 @@ Deno.test("optional advisors must still be valid andrewIDs when given", () => {
   assert(validate(taForm, { ...validTa(), advisorId2: "not an id" }, null, MAX).advisorId2);
 });
 
+Deno.test("TA instructor and advisors accept an andrewID or an email address", () => {
+  assertEquals(
+    validate(taForm, { ...validTa(), instructorId: "prof@example.com" }, null, MAX),
+    {},
+  );
+  assertEquals(
+    validate(taForm, { ...validTa(), advisorId2: "coadvisor@uni.edu" }, null, MAX),
+    {},
+  );
+  assert(validate(taForm, { ...validTa(), advisorId2: "a@b.com, c@d.com" }, null, MAX).advisorId2);
+});
+
+Deno.test("the TA student must still be an andrewID", () => {
+  assert(validate(taForm, { ...validTa(), studentId: "jdoe@example.com" }, null, MAX).studentId);
+});
+
 Deno.test("parse reads only schema fields and normalizes andrewIDs", async () => {
   const data = new FormData();
   data.set("studentId", "  JDoe ");
