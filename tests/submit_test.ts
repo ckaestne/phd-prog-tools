@@ -107,6 +107,12 @@ Deno.test("the year must be a four-digit year", () => {
   }
 });
 
+Deno.test("units are free text and optional", () => {
+  for (const units of ["12", "6", "", "12 (variable)"]) {
+    assertEquals(validate(taForm, { ...validTa(), units }, null, MAX), {}, `${units} should pass`);
+  }
+});
+
 Deno.test("a tampered semester value is rejected", () => {
   assertEquals(
     validate(taForm, { ...validTa(), semester: "Winter" }, null, MAX).semester,
