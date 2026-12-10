@@ -376,7 +376,6 @@ export const taForm: FormDef = {
           maxLength: 40,
           row: "course",
           width: "is-2",
-          help: "Usually 12, sometimes 6.",
         },
         {
           kind: "select",
