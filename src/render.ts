@@ -150,6 +150,30 @@ function renderField(field: Field, values: Values, errors: Errors): Raw {
         errors,
       );
 
+    case "person":
+      // type="text", not "email": browser email validation would reject a bare
+      // andrewID.
+      return fieldShell(
+        field,
+        html`
+          <div class="control">
+            <input
+              class="input${raw(danger)}"
+              type="text"
+              id="${field.id}"
+              name="${field.id}"
+              value="${v}"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              maxlength="254"
+              placeholder="e.g. jdoe or jane@example.com"
+            >
+          </div>
+        `,
+        errors,
+      );
+
     case "paragraph":
       return fieldShell(
         field,
@@ -362,7 +386,7 @@ export function renderForm(form: FormDef, values: Values, errors: Errors): strin
   // up. Stated once, rather than repeated under every andrewID box.
   const directoryNote = html`
     <p class="content is-size-7 has-text-grey">
-      Everyone is identified by their andrewID. Look up an andrewID — or who a student's advisors are —
+      CMU people are identified by their andrewID. Look up an andrewID — or who a student's advisors are —
       in the
       <a href="https://directory.andrew.cmu.edu" target="_blank" rel="noopener">CMU directory</a>.
     </p>

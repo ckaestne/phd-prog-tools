@@ -80,6 +80,7 @@ function validTa(): Record<string, string> {
     instructorId: "prof",
     studentId: "jdoe",
     advisorId: "kaestner",
+    program: "Software Engineering",
     courseNumber: "17-514",
     courseTitle: "Principles of Software Construction",
     semester: "Fall",
@@ -107,6 +108,26 @@ Deno.test("the year must be a four-digit year", () => {
   }
 });
 
+Deno.test("units are free text and optional", () => {
+  for (const units of ["12", "6", "", "12 (variable)"]) {
+    assertEquals(validate(taForm, { ...validTa(), units }, null, MAX), {}, `${units} should pass`);
+  }
+});
+
+Deno.test("the PhD program is a required choice of SE or SC", () => {
+  for (const program of ["Software Engineering", "Societal Computing"]) {
+    assertEquals(validate(taForm, { ...validTa(), program }, null, MAX), {});
+  }
+  assertEquals(
+    validate(taForm, { ...validTa(), program: "" }, null, MAX).program,
+    "This field is required.",
+  );
+  assertEquals(
+    validate(taForm, { ...validTa(), program: "Robotics" }, null, MAX).program,
+    "Invalid selection.",
+  );
+});
+
 Deno.test("a tampered semester value is rejected", () => {
   assertEquals(
     validate(taForm, { ...validTa(), semester: "Winter" }, null, MAX).semester,
@@ -117,6 +138,22 @@ Deno.test("a tampered semester value is rejected", () => {
 Deno.test("optional advisors must still be valid andrewIDs when given", () => {
   assertEquals(validate(taForm, { ...validTa(), advisorId2: "" }, null, MAX), {});
   assert(validate(taForm, { ...validTa(), advisorId2: "not an id" }, null, MAX).advisorId2);
+});
+
+Deno.test("TA instructor and advisors accept an andrewID or an email address", () => {
+  assertEquals(
+    validate(taForm, { ...validTa(), instructorId: "prof@example.com" }, null, MAX),
+    {},
+  );
+  assertEquals(
+    validate(taForm, { ...validTa(), advisorId2: "coadvisor@uni.edu" }, null, MAX),
+    {},
+  );
+  assert(validate(taForm, { ...validTa(), advisorId2: "a@b.com, c@d.com" }, null, MAX).advisorId2);
+});
+
+Deno.test("the TA student must still be an andrewID", () => {
+  assert(validate(taForm, { ...validTa(), studentId: "jdoe@example.com" }, null, MAX).studentId);
 });
 
 Deno.test("parse reads only schema fields and normalizes andrewIDs", async () => {

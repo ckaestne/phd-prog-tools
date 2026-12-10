@@ -6,7 +6,7 @@
 
 import { fieldsOf, type FormDef, type Values } from "./forms.ts";
 import type { Errors } from "./render.ts";
-import { isAndrewId, normalizeAndrewId } from "./people.ts";
+import { isAndrewId, isPerson, normalizeAndrewId, normalizePerson } from "./people.ts";
 
 export interface Upload {
   filename: string;
@@ -34,7 +34,11 @@ export async function parse(form: FormDef, data: FormData): Promise<Parsed> {
     }
     const raw = data.get(field.id);
     const str = typeof raw === "string" ? raw : "";
-    values[field.id] = field.kind === "andrewid" ? normalizeAndrewId(str) : str.trim();
+    values[field.id] = field.kind === "andrewid"
+      ? normalizeAndrewId(str)
+      : field.kind === "person"
+      ? normalizePerson(str)
+      : str.trim();
   }
   return { values, upload };
 }
@@ -72,6 +76,11 @@ export function validate(
       case "andrewid":
         if (!isAndrewId(v)) {
           errors[field.id] = "Not a valid andrewID (letters and digits, e.g. jdoe).";
+        }
+        break;
+      case "person":
+        if (!isPerson(v)) {
+          errors[field.id] = "Enter an andrewID (e.g. jdoe) or an email address.";
         }
         break;
       case "radio":

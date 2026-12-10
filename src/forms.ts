@@ -7,7 +7,7 @@
  */
 
 import type { Config } from "./config.ts";
-import { emailFor } from "./people.ts";
+import { addressFor, emailFor } from "./people.ts";
 
 interface Common {
   /** Stable: this is the input name and the archive key. Never rename it. */
@@ -46,6 +46,8 @@ export const YEAR: Pattern = {
 export type Field =
   | (Common & { kind: "text"; maxLength?: number; pattern?: Pattern })
   | (Common & { kind: "andrewid" })
+  /** An andrewID or, for people outside CMU, an email address. */
+  | (Common & { kind: "person" })
   | (Common & { kind: "paragraph"; rows?: number; maxLength?: number; placeholder?: string })
   | (Common & { kind: "radio"; options: string[] })
   | (Common & { kind: "select"; options: string[] })
@@ -122,12 +124,21 @@ export function dedupeRecipients(recipients: Recipient[]): Recipient[] {
   return [...byEmail.values()];
 }
 
-/** andrewIDs that were actually filled in, mapped to recipients with a role. */
-function people(values: Values, ids: string[], role: string): Recipient[] {
+/**
+ * Fields that were actually filled in, mapped to recipients with a role.
+ * `resolve` defaults to the strict andrewID mapping; pass `addressFor` for
+ * "person" fields, which also accept an email address.
+ */
+function people(
+  values: Values,
+  ids: string[],
+  role: string,
+  resolve: (v: string) => string = emailFor,
+): Recipient[] {
   return ids
     .map((id) => values[id])
-    .filter((andrewId) => !!andrewId)
-    .map((andrewId) => ({ email: emailFor(andrewId), role }));
+    .filter((v) => !!v)
+    .map((v) => ({ email: resolve(v), role }));
 }
 
 // ---------------------------------------------------------------- writing ---
@@ -271,6 +282,8 @@ function taRating(id: string, label: string, help: string): Field {
   return { kind: "radio", id, label, help, options: [...SCALE_5, NO_BASIS] };
 }
 
+export const PHD_PROGRAMS = ["Software Engineering", "Societal Computing"];
+
 /** Co-advising is common, so more than one advisor must be possible. */
 const ADVISOR_IDS = ["advisorId", "advisorId2", "advisorId3"];
 
@@ -294,9 +307,9 @@ export const taForm: FormDef = {
       title: "Course",
       fields: [
         {
-          kind: "andrewid",
+          kind: "person",
           id: "instructorId",
-          label: "Your andrewID",
+          label: "Your andrewID or email",
           required: true,
           row: "who",
           help: "A copy of this evaluation is sent to you.",
@@ -310,16 +323,33 @@ export const taForm: FormDef = {
           help: "The TA being evaluated.",
         },
         {
-          kind: "andrewid",
+          kind: "radio",
+          id: "program",
+          label: "Student's PhD program",
+          required: true,
+          options: PHD_PROGRAMS,
+        },
+        {
+          kind: "person",
           id: "advisorId",
-          label: "Advisor andrewID",
+          label: "Advisor andrewID or email",
           required: true,
           row: "advisors",
-          rowLabel: "Advisor andrewID(s)",
-          help: "The student's advisor(s), who also receive a copy.",
+          rowLabel: "Advisor andrewID(s) or email(s)",
+          help: "The student's advisor(s), who also receive a copy. Use an email for external co-advisors.",
         },
-        { kind: "andrewid", id: "advisorId2", label: "Second advisor andrewID", row: "advisors" },
-        { kind: "andrewid", id: "advisorId3", label: "Third advisor andrewID", row: "advisors" },
+        {
+          kind: "person",
+          id: "advisorId2",
+          label: "Second advisor andrewID or email",
+          row: "advisors",
+        },
+        {
+          kind: "person",
+          id: "advisorId3",
+          label: "Third advisor andrewID or email",
+          row: "advisors",
+        },
         {
           kind: "text",
           id: "courseNumber",
@@ -336,6 +366,16 @@ export const taForm: FormDef = {
           required: true,
           maxLength: 200,
           row: "course",
+        },
+        // Free text on purpose: usually 12, sometimes 6, and anything else
+        // (or nothing) is accepted rather than second-guessed.
+        {
+          kind: "text",
+          id: "units",
+          label: "Units",
+          maxLength: 40,
+          row: "course",
+          width: "is-2",
         },
         {
           kind: "select",
@@ -409,9 +449,9 @@ export const taForm: FormDef = {
   subject: (v) => `[TA Evaluation] ${v.studentId} — ${v.courseNumber} ${v.semester} ${v.year}`,
   recipients: (v, cfg) =>
     dedupeRecipients([
-      ...people(v, ["instructorId"], "instructor"),
+      ...people(v, ["instructorId"], "instructor", addressFor),
       ...people(v, ["studentId"], "student"),
-      ...people(v, ADVISOR_IDS, "advisor"),
+      ...people(v, ADVISOR_IDS, "advisor", addressFor),
       ...cfg.admins.map((email) => ({ email, role: "program administrator" })),
     ]),
 };

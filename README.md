@@ -20,9 +20,11 @@ lost evaluation.
 
 ## Design in one paragraph
 
-Everyone is identified by **andrewID**, which maps mechanically to `<andrewid>@andrew.cmu.edu`. That
-means there is no roster to maintain, no typed email addresses, and — because a valid andrewID can
-only ever produce an `@andrew.cmu.edu` address — no way to use the app to mail arbitrary recipients.
+People are identified by **andrewID**, which maps mechanically to `<andrewid>@andrew.cmu.edu`, so
+there is no roster to maintain. The one exception: on the TA form, the instructor and the advisors
+may also be given as an email address, so that external instructors and co-advisors can be named.
+Those addresses are checked against a narrow syntax (a single address, no spaces, commas or
+newlines), and the student is always an andrewID.
 Both forms are plain data in `src/forms.ts`; one renderer, one validator, and one email builder all
 just walk that list, so a question can never be silently missing from the email. Adding or
 reordering a question is a one-line change there. No framework, no build step, no database, and no
