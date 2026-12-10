@@ -80,6 +80,7 @@ function validTa(): Record<string, string> {
     instructorId: "prof",
     studentId: "jdoe",
     advisorId: "kaestner",
+    program: "Software Engineering",
     courseNumber: "17-514",
     courseTitle: "Principles of Software Construction",
     semester: "Fall",
@@ -111,6 +112,20 @@ Deno.test("units are free text and optional", () => {
   for (const units of ["12", "6", "", "12 (variable)"]) {
     assertEquals(validate(taForm, { ...validTa(), units }, null, MAX), {}, `${units} should pass`);
   }
+});
+
+Deno.test("the PhD program is a required choice of SE or SC", () => {
+  for (const program of ["Software Engineering", "Societal Computing"]) {
+    assertEquals(validate(taForm, { ...validTa(), program }, null, MAX), {});
+  }
+  assertEquals(
+    validate(taForm, { ...validTa(), program: "" }, null, MAX).program,
+    "This field is required.",
+  );
+  assertEquals(
+    validate(taForm, { ...validTa(), program: "Robotics" }, null, MAX).program,
+    "Invalid selection.",
+  );
 });
 
 Deno.test("a tampered semester value is rejected", () => {

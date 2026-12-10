@@ -282,6 +282,8 @@ function taRating(id: string, label: string, help: string): Field {
   return { kind: "radio", id, label, help, options: [...SCALE_5, NO_BASIS] };
 }
 
+export const PHD_PROGRAMS = ["Software Engineering", "Societal Computing"];
+
 /** Co-advising is common, so more than one advisor must be possible. */
 const ADVISOR_IDS = ["advisorId", "advisorId2", "advisorId3"];
 
@@ -319,6 +321,13 @@ export const taForm: FormDef = {
           required: true,
           row: "who",
           help: "The TA being evaluated.",
+        },
+        {
+          kind: "radio",
+          id: "program",
+          label: "Student's PhD program",
+          required: true,
+          options: PHD_PROGRAMS,
         },
         {
           kind: "person",
